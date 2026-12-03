@@ -6,6 +6,7 @@ import { db, useSettings } from '../db';
 import { analyze } from '../lib/analysis';
 import { useExerciseMap, useExercises } from '../lib/exercises';
 import { isPairedDumbbell } from '../lib/equipment';
+import { fromU, numU, unitFor } from '../lib/units';
 import { applyTemplate, draftRoutine, makeItem, move, planOf } from '../lib/routines';
 import type { Exercise, PlanSet, Routine, RoutineItem } from '../types';
 import { AnalysisView } from './AnalysisView';
@@ -80,10 +81,12 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
 
 /** 루틴에 정해 둘 세트별 무게·반복 */
 function PlanRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onChange: (p: PlanSet[]) => void }) {
+  const settings = useSettings();
+  const u = unitFor(ex, settings);
   const m = ex.metric;
   const hasW = m === 'weight_reps' || m === 'assisted' || m === 'bodyweight' || m === 'carry';
   const unit = m === 'hold' ? '초' : m === 'cardio' ? '분' : m === 'carry' ? 'm' : '회';
-  const wLabel = m === 'assisted' ? '보조kg' : m === 'bodyweight' ? '+kg' : isPairedDumbbell(ex) ? '한 손 kg' : 'kg';
+  const wLabel = m === 'assisted' ? `보조${u}` : m === 'bodyweight' ? `+${u}` : isPairedDumbbell(ex) ? `한 손 ${u}` : u;
   const setAt = (i: number, p: Partial<PlanSet>) => onChange(plan.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const valOf = (x: PlanSet) => (m === 'hold' ? x.seconds ?? null : m === 'cardio' ? (x.seconds == null ? null : Math.round(x.seconds / 60)) : m === 'carry' ? x.distance ?? null : x.reps);
   const patchVal = (v: number | null): Partial<PlanSet> => (m === 'hold' ? { seconds: v } : m === 'cardio' ? { seconds: v == null ? null : v * 60 } : m === 'carry' ? { distance: v } : { reps: v });
@@ -93,7 +96,7 @@ function PlanRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onCha
         <span className="set-h">세트</span>{hasW && <span className="set-h">{wLabel}</span>}<span className="set-h">{unit}</span><span />
         {plan.map((x, i) => [
           <span key={`n${i}`} className="set-no">{i + 1}</span>,
-          hasW && <NumCell key={`w${i}`} label="무게" value={x.weight} placeholder="–" onChange={(v) => setAt(i, { weight: v })} />,
+          hasW && <NumCell key={`w${i}`} label="무게" value={x.weight == null ? null : numU(x.weight, u)} placeholder="–" onChange={(v) => setAt(i, { weight: v == null ? null : fromU(v, u) })} />,
           <NumCell key={`r${i}`} label={unit} decimal={false} value={valOf(x)} placeholder="–" onChange={(v) => setAt(i, patchVal(v))} />,
           <button key={`x${i}`} className="icon-btn sm" disabled={plan.length <= 1} onClick={() => onChange(plan.filter((_, j) => j !== i))} aria-label="세트 삭제"><X size={16} /></button>,
         ])}

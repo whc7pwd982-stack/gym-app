@@ -2,8 +2,9 @@ import { MUSCLE_ORDER } from '../data/muscles';
 import type { Exercise, MuscleCode, Session } from '../types';
 import { realWeight, volumeFactor } from './equipment';
 import { credits } from './exercises';
-import { fmt1, isStalled, lastEntryFor, suggestNext, workingSets, type ProgressOpts } from './progression';
+import { isStalled, lastEntryFor, suggestNext, workingSets, type ProgressOpts } from './progression';
 import { e1rmOf } from './strength';
+import { fmtU, fmtW, unitFor } from './units';
 
 /**
  * 점진적 과부하 피드백 — "더 올리는 방향"만 안내한다.
@@ -66,8 +67,9 @@ export function exerciseFeedback(all: Session[], map: Map<string, Exercise>, exe
   const sug = suggestNext(ex, en.repMin, en.repMax, en, 0, opts);
   if (ex.metric === 'weight_reps' && sug.weight != null) {
     const top = Math.max(0, ...ws.map((x) => x.weight ?? 0));
-    const target = `${sug.weight}kg × ${sug.reps}회`;
-    const e = sug.e1rmFrom && sug.e1rmTo ? ` · 추정 1RM ${fmt1(sug.e1rmFrom)}→${fmt1(sug.e1rmTo)}kg` : '';
+    const u = unitFor(ex, opts ?? {});
+    const target = `${fmtW(sug.weight, u)} × ${sug.reps}회`;
+    const e = sug.e1rmFrom && sug.e1rmTo ? ` · 추정 1RM ${fmtU(sug.e1rmFrom, u)}→${fmtW(sug.e1rmTo, u)}` : '';
     return { exerciseId, name, kind: sug.weight > top ? 'weight' : 'reps', text: `다음 목표 ${target}${e}` };
   }
   return { exerciseId, name, kind: sug.kind === 'increase' ? 'weight' : 'reps', text: sug.note };
@@ -86,7 +88,7 @@ export interface PeriodSummary {
   sets: number;
   volume: number;
   muscles: Record<MuscleCode, number>;
-  prs: { name: string; from: number; to: number }[];
+  prs: { id: string; name: string; from: number; to: number }[];
   days: Set<string>;
 }
 
@@ -111,7 +113,7 @@ export function summarize(all: Session[], map: Map<string, Exercise>, from: numb
     const best = (ss: Session[]) => Math.max(0, ...ss.flatMap((s) => s.entries.filter((e) => e.exerciseId === id).flatMap((e) => workingSets(e).map((x) => e1rmOf(x) ?? 0))));
     const before = best(done(all).filter((s) => s.startedAt < from));
     const now = best(list);
-    if (before && now > before) prs.push({ name: map.get(id)?.name ?? id, from: Math.round(before), to: Math.round(now) });
+    if (before && now > before) prs.push({ id, name: map.get(id)?.name ?? id, from: before, to: now });
   }
   return { count: days.size, sets, volume: Math.round(volume), muscles: muscleSets(list, map), prs, days };
 }

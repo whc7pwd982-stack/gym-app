@@ -49,6 +49,11 @@ export const DEFAULT_SETTINGS: Settings = {
   barKg: 20,
   targetRir: 0,
   smithBarKg: 10,
+  unit: 'kg',
+  lbPlateSide: 2.5,
+  lbDumbbellStep: 5,
+  lbMachineStep: 10,
+  lbCableStep: 5,
 };
 
 export async function getSettings(): Promise<Settings> {

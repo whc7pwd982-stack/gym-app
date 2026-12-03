@@ -4,13 +4,14 @@ import { useMemo, useState } from 'react';
 import { db, saveSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
-import { BAR_OPTIONS, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
+import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
 import { diffWithRoutine, move, writeBackWith } from '../lib/routines';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
 import { bestBefore, e1rmOf } from '../lib/strength';
+import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
 import type { Exercise, Session, SessionEntry, SetLog } from '../types';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
-import { Empty, fmtDate, fmtKg, NumCell, Sheet, StretchBadge, toast } from './ui';
+import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
 /**
  * 하루 기록 편집. 변경은 화면 안에서만 들고 있다가 [저장]을 눌러야 DB에 쓴다.
@@ -62,7 +63,7 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
     <Sheet full onClose={close}
       title={<span className="stack-sm" style={{ gap: 0 }}><span>{s.routineName}</span><span className="small muted" style={{ fontWeight: 600 }}>{fmtDate(s.startedAt)}{dirty ? ' · 저장 안 됨' : ''}</span></span>}
       right={<button className="icon-btn danger" onClick={remove} aria-label="기록 삭제"><Trash2 size={20} /></button>}
-      footer={<div className="row"><div className="grow small text-2"><b className="tnum">{st.sets}</b>세트 · <b className="tnum">{fmtKg(st.volume)}</b>kg</div><button className="btn primary" style={{ minWidth: 120 }} disabled={!dirty} onClick={save}>저장</button></div>}>
+      footer={<div className="row"><div className="grow small text-2"><b className="tnum">{st.sets}</b>세트 · <b className="tnum">{fmtU(st.volume, settings.unit)}</b>{settings.unit}</div><button className="btn primary" style={{ minWidth: 120 }} disabled={!dirty} onClick={save}>저장</button></div>}>
       {s.entries.length === 0 && <Empty title="종목을 추가해 보세요" sub="루틴에 없는 종목도 자유롭게 넣을 수 있어요" />}
       {s.entries.map((en, idx) => {
         const ex = map.get(en.exerciseId);
@@ -114,18 +115,28 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
   const sug: Suggestion = useMemo(() => suggestNext(ex, en.repMin, en.repMax, prev?.entry ?? null, best, settings), [ex, en.repMin, en.repMax, prev, best, settings]);
   const stalled = useMemo(() => isStalled(all.filter((x) => x.id !== session.id), ex.id, session.startedAt), [all, ex.id, session.id, session.startedAt]);
   const m = ex.metric;
+  const u = unitFor(ex, settings);
   const bar = m === 'weight_reps' ? barPrefFor(ex, settings) : null;
-  const plates = sug.weight != null && bar?.kind === 'bar' ? platesPerSide(sug.weight, bar.kg) : null;
+  const plates = sug.weight != null && bar?.kind === 'bar' ? platesPerSide(sug.weight, bar.kg, u) : null;
   // 스미스: 프리 봉(20kg) 기준으로 입력 → 실제 무게는 스미스 봉 체감 무게로 환산
   const smith = m === 'weight_reps' && isSmith(ex);
-  const smithPlates = smith && sug.weight != null ? platesPerSide(sug.weight, 20) : null;
+  const smithBar = u === 'lb' ? 45 * LB : 20;
+  const smithPlates = smith && sug.weight != null ? platesPerSide(sug.weight, smithBar, u) : null;
   const [choosingBar, setChoosingBar] = useState(false);
   const hasW = m === 'weight_reps' || m === 'assisted' || m === 'bodyweight' || m === 'carry';
   const hasRir = m === 'weight_reps' || m === 'bodyweight' || m === 'assisted';
   const repLabel = m === 'hold' ? '초' : m === 'cardio' ? '분' : m === 'carry' ? 'm' : '회';
-  const wLabel = m === 'assisted' ? '보조kg' : m === 'bodyweight' ? '+kg' : isPairedDumbbell(ex) ? '한 손 kg' : 'kg';
+  const wLabel = m === 'assisted' ? `보조${u}` : m === 'bodyweight' ? `+${u}` : isPairedDumbbell(ex) ? `한 손 ${u}` : u;
+  /** 이 종목만 kg ⇄ lb 바꾸기 (봉 설정은 새 단위 기본값으로 되돌림) */
+  const toggleUnit = async () => {
+    const next = u === 'kg' ? 'lb' : 'kg';
+    const barPrefs = { ...(settings.barPrefs ?? {}) };
+    delete barPrefs[ex.id];
+    await saveSettings({ ...settings, barPrefs, unitPrefs: { ...(settings.unitPrefs ?? {}), [ex.id]: next } });
+    toast(`${ex.name} · ${next}로 기록해요`);
+  };
   const todayBest = Math.max(0, ...workingSets(en).map((x) => e1rmOf(x) ?? 0));
-  const prevSummary = prev ? workingSets(prev.entry).map((x) => (x.weight ? `${fmtKg(x.weight)}×${x.reps ?? x.seconds ?? ''}` : `${x.reps ?? x.seconds ?? ''}`)).join(' · ') : null;
+  const prevSummary = prev ? workingSets(prev.entry).map((x) => (x.weight ? `${fmtU(x.weight, u)}×${x.reps ?? x.seconds ?? ''}` : `${x.reps ?? x.seconds ?? ''}`)).join(' · ') : null;
 
   const setSet = (i: number, p: Partial<SetLog>) => onChange((e) => ({
     ...e,
@@ -165,29 +176,29 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
       <div className={`target ${sug.kind === 'increase' ? 'up' : ''}`}>
         {sug.kind === 'increase' ? <TrendingUp size={17} /> : <Target size={17} />}
         <div className="grow">
-          <b>오늘 목표 {sug.weight != null && m !== 'bodyweight' ? `${fmtKg(sug.weight)}${m === 'assisted' ? 'kg 보조' : 'kg'} × ` : ''}{sug.reps}{repLabel}</b>
+          <b>오늘 목표 {sug.weight != null && m !== 'bodyweight' ? `${fmtU(sug.weight, u)}${m === 'assisted' ? `${u} 보조` : u} × ` : ''}{sug.reps}{repLabel}</b>
           {bar && (
             <button className="bar-chip" onClick={() => setChoosingBar(true)}>
               {bar.kind === 'bar'
-                ? <>{barLabel(bar)} + 한쪽 <b>{plates ? (plates.length ? plates.join(' · ') : '원판 없음') : '–'}</b></>
-                : <>{barLabel(bar)}</>}
+                ? <>{barLabel(bar, u)} + 한쪽 <b>{plates ? (plates.length ? plates.join(' · ') : '원판 없음') : '–'}</b></>
+                : <>{barLabel(bar, u)}</>}
               <ChevronDown size={14} />
             </button>
           )}
           {smith && (
             <div className="bar-chip" style={{ cursor: 'default' }}>
-              스미스 · 봉 20kg으로 입력{smithPlates ? <> + 한쪽 <b>{smithPlates.length ? smithPlates.join(' · ') : '원판 없음'}</b></> : ''}
-              {sug.weight != null && <> · 실제 약 <b>{fmtKg(realWeight(ex, sug.weight, settings.smithBarKg))}kg</b></>}
+              스미스 · 봉 {u === 'lb' ? '45lb' : '20kg'}으로 입력{smithPlates ? <> + 한쪽 <b>{smithPlates.length ? smithPlates.join(' · ') : '원판 없음'}</b></> : ''}
+              {sug.weight != null && <> · 실제 약 <b>{fmtW(realWeight(ex, sug.weight, settings.smithBarKg), u)}</b></>}
             </div>
           )}
           <div className="text-2">{stalled ? '최근 3번 기록이 같아요. 오늘은 세트를 1개 더 해서 볼륨을 올려보세요.' : sug.note}</div>
-          {best > 0 && <div className="tiny muted" style={{ marginTop: 3 }}>추정 1RM {fmtKg(best)}kg{todayBest > best ? <b className="accent"> → 오늘 {fmtKg(todayBest)}kg 🎉</b> : ''}</div>}
+          {best > 0 && <div className="tiny muted" style={{ marginTop: 3 }}>추정 1RM {fmtW(best, u)}{todayBest > best ? <b className="accent"> → 오늘 {fmtW(todayBest, u)} 🎉</b> : ''}</div>}
         </div>
       </div>
 
       <div className={grid}>
         <span className="set-h">세트</span>
-        {hasW && <span className="set-h">{wLabel}</span>}
+        {hasW && <button className="set-h unit-toggle" onClick={toggleUnit} aria-label="이 종목 무게 단위 바꾸기">{wLabel} ⇄</button>}
         <span className="set-h">{repLabel}</span>
         {hasRir && <span className="set-h">RIR</span>}
         <span className="set-h" style={{ textAlign: 'right' }}>{m === 'weight_reps' ? '1RM' : ''}</span>
@@ -198,7 +209,7 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
           const repVal = m === 'hold' ? x.seconds : m === 'cardio' ? (x.seconds == null ? null : Math.round(x.seconds / 60)) : m === 'carry' ? x.distance : x.reps;
           return [
             <button key={`n${i}`} className={`set-no ${x.warmup ? 'warm' : ''}`} onClick={() => setSet(i, { warmup: !x.warmup })} title="눌러서 워밍업 표시">{x.warmup ? 'W' : n}</button>,
-            hasW && <NumCell key={`w${i}`} label="무게" value={x.weight} placeholder={sug.weight != null ? fmtKg(sug.weight) : '–'} onChange={(val) => setSet(i, { weight: val })} />,
+            hasW && <NumCell key={`w${i}`} label="무게" value={x.weight == null ? null : numU(x.weight, u)} placeholder={sug.weight != null ? fmtU(sug.weight, u) : '–'} onChange={(val) => setSet(i, { weight: val == null ? null : fromU(val, u) })} />,
             <NumCell key={`r${i}`} label={repLabel} decimal={false} value={repVal} placeholder={String(sug.reps)}
               onChange={(val) => setSet(i, m === 'hold' ? { seconds: val } : m === 'cardio' ? { seconds: val == null ? null : val * 60 } : m === 'carry' ? { distance: val } : { reps: val })} />,
             hasRir && (
@@ -206,7 +217,7 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
                 <option value="">–</option>{[0, 1, 2, 3, 4, 5].map((r) => <option key={r} value={r}>{r}{r === 5 ? '+' : ''}</option>)}
               </select>
             ),
-            <span key={`e${i}`} className={`set-e1rm ${pr ? 'pr' : ''}`}>{v ? <>{Math.round(v)}{pr && <><br />PR</>}</> : ''}</span>,
+            <span key={`e${i}`} className={`set-e1rm ${pr ? 'pr' : ''}`}>{v ? <>{Math.round(numU(v, u))}{pr && <><br />PR</>}</> : ''}</span>,
           ];
         })}
       </div>
@@ -214,7 +225,7 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
         <Sheet title={`${ex.name} · 어떤 봉으로 하나요?`} onClose={() => setChoosingBar(false)}>
           <p className="muted small" style={{ marginBottom: 12 }}>이 종목만 따로 기억해서 원판 조합과 다음 무게 간격을 맞춰요.</p>
           <div className="list">
-            {BAR_OPTIONS.map((o) => {
+            {(u === 'lb' ? BAR_OPTIONS_LB : BAR_OPTIONS).map((o) => {
               const on = bar && JSON.stringify({ ...bar, label: undefined }) === JSON.stringify({ ...o.pref, label: undefined });
               return (
                 <button key={o.title} className="list-item" onClick={async () => {

@@ -112,7 +112,18 @@ export interface Settings {
   targetRir: number;
   /** 종목별 봉 설정 (바벨컬은 고정 바벨, 벤치는 20kg 봉 등) */
   barPrefs?: Record<string, BarPref>;
+  /** 기본 무게 단위 (새 종목은 이 단위로 시작) */
+  unit: WUnit;
+  /** 종목별 무게 단위 (파운드 기구가 섞인 헬스장용) */
+  unitPrefs?: Record<string, WUnit>;
+  /** 파운드 기구 간격: 가장 작은 원판(한쪽), 덤벨, 머신, 케이블 (lb) */
+  lbPlateSide: number;
+  lbDumbbellStep: number;
+  lbMachineStep: number;
+  lbCableStep: number;
 }
+
+export type WUnit = 'kg' | 'lb';
 
 export type BarPref = { kind: 'bar'; kg: number; label?: string } | { kind: 'fixed'; step: number };
 

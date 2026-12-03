@@ -1,4 +1,5 @@
-import type { BarPref, Exercise, Settings } from '../types';
+import type { BarPref, Exercise, Settings, WUnit } from '../types';
+import { LB, unitFor } from './units';
 
 export type EquipType = 'plate' | 'dumbbell' | 'machine' | 'cable';
 
@@ -21,7 +22,7 @@ export function equipType(e: Exercise): EquipType {
 
 export const EQUIP_KO: Record<EquipType, string> = { plate: '바벨·원판', dumbbell: '덤벨', machine: '머신', cable: '케이블' };
 
-type EquipSettings = Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs'>>;
+type EquipSettings = Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
 
 /** 봉을 골라 쓸 수 있는 종목(바벨·EZ바 종목. 원판 머신·스미스는 제외) */
 export function canChooseBar(e: Exercise) {
@@ -33,8 +34,10 @@ export function barPrefFor(e: Exercise, s: EquipSettings): BarPref | null {
   if (!canChooseBar(e)) return null;
   const saved = s.barPrefs?.[e.id];
   if (saved) return saved;
-  if (/EZ/.test(e.equipment) && !/^바벨/.test(e.equipment)) return { kind: 'bar', kg: 10, label: 'EZ바' };
-  return { kind: 'bar', kg: s.barKg ?? 20 };
+  const lb = unitFor(e, s) === 'lb';
+  if (/EZ/.test(e.equipment) && !/^바벨/.test(e.equipment)) return { kind: 'bar', kg: lb ? 25 * LB : 10, label: 'EZ바' };
+  // 파운드 헬스장 기본 봉은 45lb
+  return { kind: 'bar', kg: lb ? 45 * LB : s.barKg ?? 20 };
 }
 
 export const BAR_OPTIONS: { pref: BarPref; title: string; sub: string }[] = [
@@ -45,14 +48,33 @@ export const BAR_OPTIONS: { pref: BarPref; title: string; sub: string }[] = [
   { pref: { kind: 'fixed', step: 5 }, title: '고정 바벨 · 5kg 간격', sub: '무게가 정해진 바벨 (10, 15, 20…)' },
 ];
 
-export function barLabel(p: BarPref) {
-  return p.kind === 'fixed' ? `고정 바벨 ${p.step}kg 간격` : `${p.label ?? ''}${p.label ? ' ' : ''}${p.kg}kg 봉`;
+/** 파운드 종목용 봉 선택지 (저장은 kg) */
+export const BAR_OPTIONS_LB: { pref: BarPref; title: string; sub: string }[] = [
+  { pref: { kind: 'bar', kg: 45 * LB }, title: '45lb 봉', sub: '올림픽 바벨 + 원판' },
+  { pref: { kind: 'bar', kg: 35 * LB }, title: '35lb 봉', sub: '여성용·짧은 바벨 + 원판' },
+  { pref: { kind: 'bar', kg: 25 * LB, label: 'EZ바' }, title: 'EZ바 (약 25lb)', sub: '굽은 봉 + 원판' },
+  { pref: { kind: 'fixed', step: 5 * LB }, title: '고정 바벨 · 5lb 간격', sub: '무게가 정해진 바벨 (20, 25, 30…)' },
+  { pref: { kind: 'fixed', step: 10 * LB }, title: '고정 바벨 · 10lb 간격', sub: '무게가 정해진 바벨 (20, 30, 40…)' },
+];
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+export function barLabel(p: BarPref, u: WUnit = 'kg') {
+  const v = (kg: number) => (u === 'lb' ? r1(kg / LB) : r1(kg));
+  return p.kind === 'fixed' ? `고정 바벨 ${v(p.step)}${u} 간격` : `${p.label ?? ''}${p.label ? ' ' : ''}${v(p.kg)}${u} 봉`;
 }
 
 /** 이 종목에서 한 번에 올릴 수 있는 최소 무게(총합 kg) */
 export function incrementFor(e: Exercise, s: EquipSettings) {
   const bar = barPrefFor(e, s);
   if (bar?.kind === 'fixed') return bar.step;
+  if (unitFor(e, s) === 'lb') {
+    switch (equipType(e)) {
+      case 'plate': return (s.lbPlateSide ?? 2.5) * 2 * LB;
+      case 'dumbbell': return (s.lbDumbbellStep ?? 5) * LB;
+      case 'cable': return (s.lbCableStep ?? 5) * LB;
+      default: return (s.lbMachineStep ?? 10) * LB;
+    }
+  }
   switch (equipType(e)) {
     case 'plate': return (s.plateSide ?? 2.5) * 2; // 양쪽에 한 장씩
     case 'dumbbell': return s.dumbbellStep ?? 2;
@@ -93,12 +115,14 @@ export function volumeFactor(e?: Exercise) {
 }
 
 const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
+const PLATES_LB = [45, 35, 25, 10, 5, 2.5];
 
-/** 바벨 무게 → 한쪽에 끼울 원판 조합 (봉 무게 제외). 못 맞추면 null */
-export function platesPerSide(total: number, bar: number): number[] | null {
-  let side = (total - bar) / 2;
-  if (side < 0) return null;
+/** 바벨 무게(kg) → 한쪽에 끼울 원판 조합 (봉 무게 제외, 결과는 화면 단위). 못 맞추면 null */
+export function platesPerSide(total: number, bar: number, u: WUnit = 'kg'): number[] | null {
+  const k = u === 'lb' ? 1 / LB : 1;
+  let side = ((total - bar) / 2) * k;
+  if (side < -0.05) return null;
   const out: number[] = [];
-  for (const p of PLATES) while (side >= p - 1e-9) { out.push(p); side -= p; }
-  return Math.abs(side) < 1e-6 ? out : null;
+  for (const p of u === 'lb' ? PLATES_LB : PLATES) while (side >= p - 0.05) { out.push(p); side -= p; }
+  return Math.abs(side) < 0.06 ? out : null;
 }

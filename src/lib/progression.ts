@@ -1,5 +1,6 @@
 import type { Exercise, Goal, Level, Session, SessionEntry, SetLog, Settings } from '../types';
 import { incrementFor } from './equipment';
+import { fmtW, unitFor } from './units';
 import { isCompound } from './exercises';
 import { e1rmOf, roundTo, weightFor } from './strength';
 
@@ -33,7 +34,7 @@ export interface Suggestion {
   rir?: number;
 }
 
-export type ProgressOpts = { goal: Goal; level: Level } & Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'targetRir'>>;
+export type ProgressOpts = { goal: Goal; level: Level } & Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'targetRir' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
 
 /**
  * 목표별 "근비대·근력에 효과적인 구간"
@@ -74,11 +75,12 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
   const rirOr = (r: number | null) => (r == null ? tRir : Math.min(r, 4));
   // 내 헬스장 장비로 실제 올릴 수 있는 최소 단위 (바벨이면 가장 작은 원판 × 양쪽)
   const step = incrementFor(ex, opts);
+  const u = unitFor(ex, opts);
   if (!last) {
     if (knownE1rm > 0 && ex.metric === 'weight_reps') {
       const reps = Math.round((zone.lo + zone.hi) / 2);
       const w = roundTo(weightFor(knownE1rm, reps, zone.rir), step);
-      return { weight: w, reps, rir: zone.rir, e1rmFrom: knownE1rm, e1rmTo: knownE1rm, note: `추정 1RM ${Math.round(knownE1rm)}kg 기준으로 계산한 시작 무게예요`, kind: 'start' };
+      return { weight: w, reps, rir: zone.rir, e1rmFrom: knownE1rm, e1rmTo: knownE1rm, note: `추정 1RM ${fmtW(knownE1rm, u)} 기준으로 계산한 시작 무게예요`, kind: 'start' };
     }
     return { weight: null, reps: Math.round((zone.lo + zone.hi) / 2), note: tRir === 0 ? '첫 기록이에요. 이 횟수 근처에서 더는 못 들 정도의 무게로 해보세요' : '첫 기록이에요. 1–2개 더 할 수 있을 정도의 무게로 해보세요', kind: 'start' };
   }
@@ -91,7 +93,7 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
     return { weight: top || null, reps: bestReps + (ex.metric === 'hold' ? 5 : 1), note: ex.metric === 'hold' ? '가장 잘한 세트보다 5초 더 버텨보세요' : '가장 잘한 세트보다 1회 더 해보세요', kind: 'reps' };
   }
   if (ex.metric === 'assisted') {
-    if (bestReps >= repMax) return { weight: Math.max(0, top - step), reps: repMin, note: `보조 무게를 ${step}kg 줄여보세요`, kind: 'increase' };
+    if (bestReps >= repMax) return { weight: Math.max(0, top - step), reps: repMin, note: `보조 무게를 ${fmtW(step, u)} 줄여보세요`, kind: 'increase' };
     return { weight: top, reps: bestReps + 1, note: '같은 보조 무게로 가장 잘한 세트보다 1회 더', kind: 'reps' };
   }
   // ── 무게 × 반복 종목: 추정 1RM 기반 ──
@@ -151,7 +153,7 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
   const kind: Suggestion['kind'] = best.w > top ? 'increase' : 'reps';
   return {
     weight: best.w, reps: best.r, rir: zone.rir, e1rmFrom: Math.round(cur * 10) / 10, e1rmTo: Math.round(best.v * 10) / 10, kind,
-    note: `${why}추정 1RM ${fmt1(cur)} → ${fmt1(best.v)}kg(+${pct}%)이 되는 가장 작은 진전이에요.`,
+    note: `${why}추정 1RM ${fmtW(cur, u)} → ${fmtW(best.v, u)}(+${pct}%)이 되는 가장 작은 진전이에요.`,
   };
 }
 

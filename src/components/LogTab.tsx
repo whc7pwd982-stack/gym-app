@@ -2,13 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Dumbbell, Plus, Scale, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
+import { fmtU } from '../lib/units';
 import { useExerciseMap } from '../lib/exercises';
 import { inRange, muscleSets, weekStart } from '../lib/feedback';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
 import { LogEditor } from './LogEditor';
-import { Empty, fmtDate, fmtKg, Sheet, toast } from './ui';
+import { Empty, fmtDate, Sheet, toast } from './ui';
 
 const DAY = 86400000;
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
@@ -71,7 +72,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis }: { openDraft: Session
               <button key={s.id} className="list-item with-icon" onClick={() => setEditing(s)}>
                 <span className="icon-tile"><Dumbbell size={20} /></span>
                 <div className="grow">
-                  <div className="row-between"><span className="list-title ellipsis">{s.routineName}</span><span className="small muted tnum">{st.sets}세트 · {fmtKg(st.volume)}kg</span></div>
+                  <div className="row-between"><span className="list-title ellipsis">{s.routineName}</span><span className="small muted tnum">{st.sets}세트 · {fmtU(st.volume, settings.unit)}{settings.unit}</span></div>
                   <div className="list-sub ellipsis">{names.length ? names.join(' · ') : '아직 입력한 세트가 없어요'}</div>
                 </div>
                 <ChevronRight size={18} className="chev" />

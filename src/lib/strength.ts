@@ -1,4 +1,5 @@
-import type { Exercise, Session, SetLog } from '../types';
+import type { Exercise, Session, SetLog, WUnit } from '../types';
+import { fmtW } from './units';
 
 /**
  * 추정 1RM (e1RM)
@@ -44,13 +45,13 @@ export function bestE1rmIn(session: Session, exerciseId: string) {
 export interface E1rmPoint { t: number; e1rm: number; top: string }
 
 /** 종목의 날짜별 최고 e1RM (오래된 순) */
-export function e1rmSeries(sessions: Session[], exerciseId: string): E1rmPoint[] {
+export function e1rmSeries(sessions: Session[], exerciseId: string, u: WUnit = 'kg'): E1rmPoint[] {
   const pts: E1rmPoint[] = [];
   for (const s of [...sessions].filter((x) => x.endedAt).sort((a, b) => a.startedAt - b.startedAt)) {
     let best = 0, top = '';
     for (const en of s.entries) if (en.exerciseId === exerciseId) for (const x of workingSetsOf(en.sets)) {
       const v = e1rmOf(x) ?? 0;
-      if (v > best) { best = v; top = `${x.weight}kg × ${x.reps}${x.rir != null ? ` @RIR${x.rir}` : ''}`; }
+      if (v > best) { best = v; top = `${fmtW(x.weight ?? 0, u)} × ${x.reps}${x.rir != null ? ` @RIR${x.rir}` : ''}`; }
     }
     if (best) pts.push({ t: s.startedAt, e1rm: Math.round(best * 10) / 10, top });
   }

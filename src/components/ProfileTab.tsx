@@ -124,7 +124,10 @@ export function ProfileTab() {
 
       <div className="section-label">우리 헬스장 무게 단위</div>
       <section className="card">
-        <p className="tiny muted" style={{ marginBottom: 12 }}>다음 무게를 추천할 때 실제로 만들 수 있는 무게만 골라요.</p>
+        <div className="field"><span className="field-label">기본 단위 <span className="muted">(파운드 기구는 기록 화면에서 무게 칸 제목 "kg ⇄"를 눌러 종목별로 바꿀 수 있어요)</span></span>
+          <Opt<string> value={s.unit} options={[['kg', 'kg', '킬로그램'], ['lb', 'lb', '파운드']]} onChange={(v) => set({ unit: v as 'kg' | 'lb' })} />
+        </div>
+        <p className="tiny muted" style={{ marginBottom: 12 }}>다음 무게를 추천할 때 실제로 만들 수 있는 무게만 골라요. 기록은 kg으로 저장돼서 단위를 바꿔도 예전 기록·1RM은 그대로예요.</p>
         <div className="field"><span className="field-label">바벨 · 원판 — 가장 작은 원판 (한쪽)</span>
           <Opt<string> value={String(s.plateSide)} options={[['1.25', '1.25kg', '한 번에 +2.5kg'], ['2.5', '2.5kg', '한 번에 +5kg'], ['5', '5kg', '한 번에 +10kg']]} onChange={(v) => set({ plateSide: Number(v) })} />
         </div>
@@ -143,6 +146,25 @@ export function ProfileTab() {
           </div>
           <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">케이블 간격</span>
             <Opt<string> value={String(s.cableStep)} options={[['2.5', '2.5kg'], ['5', '5kg']]} onChange={(v) => set({ cableStep: Number(v) })} />
+          </div>
+        </div>
+      </section>
+
+      <div className="section-label">파운드(lb) 기구 간격</div>
+      <section className="card">
+        <p className="tiny muted" style={{ marginBottom: 12 }}>lb로 바꾼 종목에만 써요. 바벨 봉은 45lb로 가정하고, 종목마다 기록 화면에서 바꿀 수 있어요.</p>
+        <div className="field"><span className="field-label">바벨 · 원판 — 가장 작은 원판 (한쪽)</span>
+          <Opt<string> value={String(s.lbPlateSide)} options={[['2.5', '2.5lb', '한 번에 +5lb'], ['5', '5lb', '한 번에 +10lb']]} onChange={(v) => set({ lbPlateSide: Number(v) })} />
+        </div>
+        <div className="field"><span className="field-label">덤벨 간격</span>
+          <Opt<string> value={String(s.lbDumbbellStep)} options={[['2.5', '2.5lb'], ['5', '5lb']]} onChange={(v) => set({ lbDumbbellStep: Number(v) })} />
+        </div>
+        <div className="row" style={{ gap: 10 }}>
+          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">머신 핀 간격</span>
+            <Opt<string> value={String(s.lbMachineStep)} options={[['5', '5lb'], ['10', '10lb'], ['15', '15lb']]} onChange={(v) => set({ lbMachineStep: Number(v) })} />
+          </div>
+          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">케이블 간격</span>
+            <Opt<string> value={String(s.lbCableStep)} options={[['2.5', '2.5lb'], ['5', '5lb'], ['10', '10lb']]} onChange={(v) => set({ lbCableStep: Number(v) })} />
           </div>
         </div>
       </section>

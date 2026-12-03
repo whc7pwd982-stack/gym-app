@@ -8,6 +8,7 @@ import { addMonths, allExerciseFeedback, monthStart, summarize, weekStart } from
 import { workingSets } from '../lib/progression';
 import { searchExercises } from '../lib/search';
 import { BIG_LIFTS, e1rmSeries, rmTable } from '../lib/strength';
+import { fmtU, numU, unitFor } from '../lib/units';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
 import { FeedbackList } from './Feedback';
@@ -145,7 +146,7 @@ function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Sess
         <div className="stats">
           <div className="stat"><div className="stat-label">운동한 날</div><div className="stat-value">{cur.count}<small>일</small></div><Delta now={cur.count} prev={prev.count} /></div>
           <div className="stat"><div className="stat-label">총 세트</div><div className="stat-value">{cur.sets}</div><Delta now={cur.sets} prev={prev.sets} /></div>
-          <div className="stat"><div className="stat-label">총 볼륨</div><div className="stat-value">{cur.volume >= 10000 ? `${(cur.volume / 1000).toFixed(1)}` : fmtKg(cur.volume)}<small>{cur.volume >= 10000 ? 't' : 'kg'}</small></div><Delta now={cur.volume} prev={prev.volume} /></div>
+          <div className="stat"><div className="stat-label">총 볼륨</div><div className="stat-value">{numU(cur.volume, settings.unit) >= 10000 ? `${(numU(cur.volume, settings.unit) / 1000).toFixed(1)}` : fmtU(cur.volume, settings.unit)}<small>{numU(cur.volume, settings.unit) >= 10000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><Delta now={cur.volume} prev={prev.volume} /></div>
         </div>
         <p className="tiny muted mt center">{mode === 'week' ? '지난주' : '지난달'}{isCurrent ? ' 같은 시점까지' : ''}와 비교</p>
       </section>
@@ -158,13 +159,13 @@ function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Sess
             <>
               <div className="section-label">개인 기록 갱신</div>
               <div className="list">
-                {cur.prs.map((p) => (
+                {cur.prs.map((p) => { const pu = unitFor(map.get(p.id), settings); const fr = Math.round(numU(p.from, pu)), to = Math.round(numU(p.to, pu)); return (
                   <div key={p.name} className="list-item with-icon">
                     <span className="icon-tile warning"><Trophy size={19} /></span>
-                    <div className="grow"><div className="list-title">{p.name}</div><div className="list-sub">추정 1RM {p.from} → {p.to}kg</div></div>
-                    <span className="badge gold">+{p.to - p.from}kg</span>
+                    <div className="grow"><div className="list-title">{p.name}</div><div className="list-sub">추정 1RM {fr} → {to}{pu}</div></div>
+                    <span className="badge gold">+{to - fr}{pu}</span>
                   </div>
-                ))}
+                ); })}
               </div>
             </>
           )}
@@ -247,7 +248,9 @@ function LiftView({ sessions }: { sessions: Session[] }) {
   const wanted = exId || (pref.last && logged.includes(pref.last) ? pref.last : '');
   const selected = (wanted && shown.includes(wanted) ? wanted : shown[0]) || wanted || logged[0] || '';
   const ex = map.get(selected);
-  const series = useMemo(() => e1rmSeries(sessions, selected), [sessions, selected]);
+  const settings = useSettings();
+  const u = unitFor(ex, settings);
+  const series = useMemo(() => e1rmSeries(sessions, selected, u), [sessions, selected, u]);
 
   if (!logged.length) return <div className="card"><Empty icon={<BarChart3 size={26} />} title="무게를 기록한 종목이 없어요" sub="무게와 반복을 기록하면 추정 1RM과 성장 그래프가 나와요" /></div>;
 
@@ -255,7 +258,7 @@ function LiftView({ sessions }: { sessions: Session[] }) {
   const best = Math.max(...series.map((p) => p.e1rm));
   const monthAgo = [...series].reverse().find((p) => p.t <= Date.now() - 28 * DAY);
   const change = latest && monthAgo ? latest.e1rm - monthAgo.e1rm : null;
-  const data = series.map((p) => ({ ...p, date: fmtDate(p.t, { month: 'numeric', day: 'numeric' }) }));
+  const data = series.map((p) => ({ ...p, e1rm: numU(p.e1rm, u), date: fmtDate(p.t, { month: 'numeric', day: 'numeric' }) }));
 
   return (
     <>
@@ -272,10 +275,10 @@ function LiftView({ sessions }: { sessions: Session[] }) {
               <button className={`btn sm ${pins.includes(selected) ? 'soft' : ''}`} onClick={() => togglePin(selected)}><Pin size={14} />{pins.includes(selected) ? '고정됨' : '고정'}</button>
             </div>
             <div className="row" style={{ alignItems: 'baseline', gap: 10 }}>
-              <span className="hero-num">{fmtKg(latest.e1rm)}<small>kg</small></span>
-              {change != null && <span className={`delta ${change > 0 ? 'up' : 'down'}`} style={{ fontSize: 14 }}>{change > 0 ? '▲' : change < 0 ? '▼' : ''} {fmtKg(Math.abs(change))}kg · 4주</span>}
+              <span className="hero-num">{fmtU(latest.e1rm, u)}<small>{u}</small></span>
+              {change != null && <span className={`delta ${change > 0 ? 'up' : 'down'}`} style={{ fontSize: 14 }}>{change > 0 ? '▲' : change < 0 ? '▼' : ''} {fmtU(Math.abs(change), u)}{u} · 4주</span>}
             </div>
-            <div className="small muted" style={{ marginTop: 4 }}>최고 {fmtKg(best)}kg · {latest.top}</div>
+            <div className="small muted" style={{ marginTop: 4 }}>최고 {fmtU(best, u)}{u} · {latest.top}</div>
             {bw && BIG_LIFTS[selected] && <div className="badge accent mt">체중의 {(latest.e1rm / bw).toFixed(2)}배</div>}
             <div className="chart" style={{ marginTop: 16 }}>
               <ResponsiveContainer width="100%" height={200}>
@@ -284,7 +287,7 @@ function LiftView({ sessions }: { sessions: Session[] }) {
                   <CartesianGrid stroke="var(--line)" vertical={false} />
                   <XAxis dataKey="date" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis domain={['dataMin - 5', 'dataMax + 5']} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }} formatter={(v) => [`${v}kg`, '추정 1RM']} />
+                  <Tooltip contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }} formatter={(v) => [`${v}${u}`, '추정 1RM']} />
                   <Area type="monotone" dataKey="e1rm" stroke="var(--accent)" strokeWidth={2.5} fill="url(#g)" dot={{ r: 3, fill: 'var(--accent)' }} />
                 </AreaChart>
               </ResponsiveContainer>
@@ -293,14 +296,14 @@ function LiftView({ sessions }: { sessions: Session[] }) {
           <div className="section-label">지금 들 수 있는 무게 (추정)</div>
           <section className="card">
             <div className="rm-table">
-              {rmTable(latest.e1rm, ex?.increment ?? 2.5).map((r) => <div key={r.reps} className="rm-cell"><b>{fmtKg(r.kg)}</b><span>{r.reps}RM</span></div>)}
+              {rmTable(numU(latest.e1rm, u), u === 'lb' ? 5 : ex?.increment ?? 2.5).map((r) => <div key={r.reps} className="rm-cell"><b>{fmtKg(r.kg)}</b><span>{r.reps}RM</span></div>)}
             </div>
             <p className="tiny muted mt">nRM = n회까지 겨우 들 수 있는 무게. Epley 공식으로 계산하고, 적어둔 RIR(남긴 반복 수)은 반복 수에 더해요. 데드리프트는 실제보다 낮게 나올 수 있어요 (LeSuer 1997).</p>
           </section>
           <div className="section-label">최근 기록</div>
           <div className="list">
             {[...series].reverse().slice(0, 8).map((p) => (
-              <div key={p.t} className="list-item"><div className="grow"><div className="list-title">{fmtDate(p.t)}</div><div className="list-sub">{p.top}</div></div><b className="tnum">{fmtKg(p.e1rm)}kg</b></div>
+              <div key={p.t} className="list-item"><div className="grow"><div className="list-title">{fmtDate(p.t)}</div><div className="list-sub">{p.top}</div></div><b className="tnum">{fmtU(p.e1rm, u)}{u}</b></div>
             ))}
           </div>
         </>
