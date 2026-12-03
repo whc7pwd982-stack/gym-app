@@ -10,7 +10,8 @@
  */
 // 무료 키로 실제로 잘 답하는 모델만: 3.5 Flash-Lite → 3.1 Flash-Lite → 2.5 Flash
 // (3.5·3.7·3.8 Flash는 무료 한도 초과, 3.6 Flash는 자주 붐빔)
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+// 맨 뒤 latest는 Google이 항상 그때의 최신 Flash-Lite로 연결 → 앞 모델들이 종료돼도 계속 동작
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
 const ORIGINS = ['https://whc7pwd982-stack.github.io', 'http://localhost:5173'];
 
 export default {
