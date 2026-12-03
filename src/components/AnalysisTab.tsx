@@ -11,11 +11,12 @@ import { BIG_LIFTS, e1rmSeries, rmTable } from '../lib/strength';
 import { fmtU, numU, unitFor } from '../lib/units';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
+import { CoachView } from './CoachView';
 import { FeedbackList } from './Feedback';
 import { Empty, fmtDate, fmtKg } from './ui';
 
 const DAY = 86400000;
-export type View = 'week' | 'month' | 'next' | 'lift';
+export type View = 'week' | 'month' | 'next' | 'lift' | 'coach';
 
 export function AnalysisTab({ initialView }: { initialView?: View }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), [], []);
@@ -29,8 +30,10 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
         <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>월간</button>
         <button className={view === 'next' ? 'on' : ''} onClick={() => setView('next')}>다음 목표</button>
         <button className={view === 'lift' ? 'on' : ''} onClick={() => setView('lift')}>1RM</button>
+        <button className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>AI 코치</button>
       </div>
-      {view === 'lift' ? <LiftView sessions={sessions} />
+      {view === 'coach' ? <CoachView sessions={sessions} />
+        : view === 'lift' ? <LiftView sessions={sessions} />
         : view === 'next' ? <NextView sessions={sessions} />
         : <PeriodView key={view} mode={view} sessions={sessions} />}
     </>

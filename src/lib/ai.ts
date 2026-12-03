@@ -1,0 +1,61 @@
+import { db } from '../db';
+
+/** AI 중계 서버 연결 정보 (이 기기에만 저장, 백업 파일에는 빠짐) */
+export interface AiConfig { url: string; pass: string }
+export const AI_KEY = 'ai';
+
+export async function getAiConfig(): Promise<AiConfig | null> {
+  const row = await db.kv.get(AI_KEY);
+  const v = row?.value as AiConfig | undefined;
+  return v?.url && v?.pass ? v : null;
+}
+export async function saveAiConfig(c: AiConfig | null) {
+  if (!c) await db.kv.delete(AI_KEY);
+  else await db.kv.put({ key: AI_KEY, value: { url: c.url.trim().replace(/\/+$/, ''), pass: c.pass } });
+}
+
+type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+/** Gemini 호출 (중계 서버 경유). json이면 JSON 응답을 파싱해서 돌려준다 */
+export async function askGemini(parts: Part[], opts: { system?: string; schema?: object; temperature?: number } = {}): Promise<string> {
+  const cfg = await getAiConfig();
+  if (!cfg) throw new Error('프로필 → AI 연결에서 서버 주소와 암호를 먼저 넣어 주세요');
+  let r: Response;
+  try {
+    r = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-App-Pass': cfg.pass },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts }],
+        systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
+        generationConfig: {
+          temperature: opts.temperature ?? 0.4,
+          ...(opts.schema ? { responseMimeType: 'application/json', responseSchema: opts.schema } : {}),
+        },
+      }),
+    });
+  } catch {
+    throw new Error('AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
+  }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data?.error?.message ?? data?.error ?? `AI 서버 오류 (${r.status})`);
+  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
+  if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');
+  return text;
+}
+
+/** 사진을 긴 변 maxPx로 줄여 JPEG base64로 (전송량·요금 절약) */
+export async function imageToBase64(file: Blob, maxPx = 1024, quality = 0.82): Promise<{ data: string; mimeType: string; dataUrl: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+    const k = Math.min(1, maxPx / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+    const dataUrl = c.toDataURL('image/jpeg', quality);
+    return { data: dataUrl.split(',')[1], mimeType: 'image/jpeg', dataUrl };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
-import type { BodyWeight, Exercise, Routine, Session, Settings } from './types';
+import type { BodyWeight, Exercise, Meal, Routine, Session, Settings } from './types';
 
 class GymDB extends Dexie {
   routines!: Table<Routine, number>;
@@ -10,6 +10,7 @@ class GymDB extends Dexie {
   customExercises!: Table<Exercise, string>;
   kv!: Table<{ key: string; value: unknown }, string>;
   bodyweights!: Table<BodyWeight, string>;
+  meals!: Table<Meal, number>;
 
   constructor() {
     super('gym-app');
@@ -27,6 +28,8 @@ class GymDB extends Dexie {
         delete s.prevEndedAt;
       });
     });
+    // v3: 식단 기록
+    this.version(3).stores({ meals: '++id, date' });
   }
 }
 
@@ -108,14 +111,17 @@ export async function exportAll() {
     sessions: await db.sessions.toArray(),
     favorites: await db.favorites.toArray(),
     customExercises: await db.customExercises.toArray(),
-    kv: await db.kv.toArray(),
+    // AI 서버 암호는 백업 파일에 넣지 않는다
+    kv: (await db.kv.toArray()).filter((r) => r.key !== 'ai'),
     bodyweights: await db.bodyweights.toArray(),
+    meals: await db.meals.toArray(),
   };
 }
 
 export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   if (data?.app !== 'gym-app') throw new Error('이 앱의 백업 파일이 아니에요');
-  const tables = [db.routines, db.sessions, db.favorites, db.customExercises, db.kv, db.bodyweights];
+  const tables = [db.routines, db.sessions, db.favorites, db.customExercises, db.kv, db.bodyweights, db.meals];
+  const ai = await db.kv.get('ai');
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
     await db.routines.bulkAdd(data.routines ?? []);
@@ -124,6 +130,8 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
     await db.customExercises.bulkAdd(data.customExercises ?? []);
     await db.kv.bulkAdd(data.kv ?? []);
     await db.bodyweights.bulkAdd(data.bodyweights ?? []);
+    await db.meals.bulkAdd(data.meals ?? []);
+    if (ai) await db.kv.put(ai); // 이 기기의 AI 연결 정보는 유지
   });
 }
 

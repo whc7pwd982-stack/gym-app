@@ -131,6 +131,18 @@ export type WUnit = 'kg' | 'lb';
 
 export type BarPref = { kind: 'bar'; kg: number; label?: string } | { kind: 'fixed'; step: number };
 
+/** 식단 기록 한 끼 (사진 → AI 추정, 직접 고칠 수 있음) */
+export interface MealItem { name: string; amount: string; kcal: number; protein: number; carbs: number; fat: number }
+export interface Meal {
+  id?: number;
+  date: string; // YYYY-MM-DD
+  time: number;
+  title: string;
+  items: MealItem[];
+  /** 작은 미리보기 사진 (data URL) */
+  thumb?: string;
+}
+
 export interface BodyWeight {
   date: string; // YYYY-MM-DD
   kg: number;

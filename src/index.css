@@ -372,3 +372,20 @@ select.cell { font-size: 15px; }
 .ex-card.ss { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--accent); }
 .ex-card.ss-cont { margin-bottom: 4px; }
 .item-wrap.ss .cell:not(.filled) { background: var(--surface); }
+
+/* ───────── 식단 ───────── */
+.meal-sum { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 6px; }
+.meal-track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin-top: 5px; }
+.meal-fill { height: 100%; border-radius: 4px; background: var(--success); transition: width .3s; }
+.meal-fill.over { background: var(--warning); }
+.meal-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border-top: 1px solid var(--line); }
+.meal-row img, .meal-ph { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); }
+.meal-photo { display: block; width: 100%; max-height: 300px; object-fit: cover; border-radius: 16px; }
+.meal-photo.sm { max-height: 160px; margin-bottom: 12px; }
+.meal-photo.empty { height: 160px; border: 2px dashed var(--line); background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-weight: 650; }
+.meal-item { background: var(--surface); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.meal-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.meal-nums label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; font-weight: 650; color: var(--muted); text-align: center; }
+.meal-nums .cell { height: 38px; font-size: 15px; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

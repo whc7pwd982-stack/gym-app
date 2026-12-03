@@ -5,6 +5,7 @@ import { db, exportAll, importAll, saveBodyweight, saveSettings, useBodyweight, 
 import { dateKey } from '../lib/session';
 import { activityFactor, ageOf, bmr, calorieTarget, proteinTarget, weeklyRateTarget } from '../lib/nutrition';
 import type { Exercise, Goal, Level, Phase, Settings, Sex } from '../types';
+import { AiSettings } from './AiSettings';
 import { ExerciseInfo, ExerciseList } from './ExercisePicker';
 import { Sheet, toast } from './ui';
 
@@ -206,6 +207,8 @@ export function ProfileTab() {
           <ChevronRight size={18} className="chev" />
         </button>
       </div>
+
+      <AiSettings />
 
       <div className="section-label">데이터</div>
       <div className="list">

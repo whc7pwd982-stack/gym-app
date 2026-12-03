@@ -8,6 +8,7 @@ import { inRange, muscleSets, weekStart } from '../lib/feedback';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
+import { MealCard } from './MealCard';
 import { LogEditor } from './LogEditor';
 import { Empty, fmtDate, Sheet, toast } from './ui';
 
@@ -87,6 +88,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis }: { openDraft: Session
       <button className="btn primary block lg" disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 하나 더 추가' : '운동 기록하기'}</button>
 
       <BodyweightRow day={sel} />
+      <MealCard day={sel} />
 
       {thisWeek.length > 0 && (
         <>
