@@ -76,11 +76,12 @@ export function Empty({ icon, title, sub, children }: { icon?: ReactNode; title:
 }
 
 let toastSetter: ((t: string | null) => void) | null = null;
-export function toast(msg: string) { toastSetter?.(msg); }
+export function toast(msg: string, ms = 1800) { toastMs = ms; toastSetter?.(msg); }
+let toastMs = 1800;
 export function ToastHost() {
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => { toastSetter = setMsg; return () => { toastSetter = null; }; }, []);
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 1800); return () => clearTimeout(t); }, [msg]);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), toastMs); return () => clearTimeout(t); }, [msg]);
   return msg ? <div className="toast">{msg}</div> : null;
 }
 

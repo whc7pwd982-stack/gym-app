@@ -3,6 +3,7 @@ import { Camera, Image as ImageIcon, Loader2, Plus, Trash2, Utensils, X } from '
 import { useRef, useState } from 'react';
 import { db } from '../db';
 import { askGemini, imageToBase64 } from '../lib/ai';
+import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { useDailyTargets } from '../lib/targets';
 import type { Meal, MealItem } from '../types';
@@ -44,7 +45,7 @@ export function MealCard({ day }: { day: number }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const albumRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Meal | null>(null);
-  const [busy, setBusy] = useState(false);
+  const pending = useJobs('meal').filter((j) => j.date === key);
   const [photo, setPhoto] = useState<{ data: string; mimeType: string; dataUrl: string } | null>(null);
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
@@ -57,53 +58,50 @@ export function MealCard({ day }: { day: number }) {
     try { setPhoto(await imageToBase64(f)); setAsking(true); } catch { toast('사진을 읽지 못했어요'); }
   };
 
+  /** 창은 바로 닫고 분석은 뒤에서. 끝나면 자동 저장 → 목록에서 눌러 고칠 수 있다 */
   const analyze = async () => {
     if (!photo && !note.trim()) return;
-    setBusy(true);
-    try {
+    const ph = photo, memo = note.trim(), date = key, time = Date.now();
+    const thumb = ph ? (await imageToBase64(await (await fetch(ph.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
+    setAsking(false); setPhoto(null); setNote('');
+    toast('AI가 분석 중이에요. 다른 화면에 가도 돼요');
+    runJob({ kind: 'meal', label: '식단 분석', date, thumb }, async () => {
       const parts = [
-        ...(photo ? [{ inlineData: { mimeType: photo.mimeType, data: photo.data } }] : []),
-        { text: note.trim() ? `메모: ${note.trim()}` : '사진 속 음식을 분석해 줘.' },
+        ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
+        { text: memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.' },
       ];
       const text = await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2 });
       const r = JSON.parse(text) as { title: string; items: MealItem[] };
-      if (!r.items?.length) { toast('음식을 찾지 못했어요. 메모로 설명을 더해 보세요'); return; }
-      const thumb = photo ? (await imageToBase64(await (await fetch(photo.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
-      setDraft({ date: key, time: Date.now(), title: r.title || '식사', items: r.items.map(roundItem), thumb });
-      setAsking(false); setPhoto(null); setNote('');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'AI 분석에 실패했어요');
-    } finally {
-      setBusy(false);
-    }
+      if (!r.items?.length) throw new Error('음식을 찾지 못했어요. 메모로 설명을 더해 보세요');
+      const items = r.items.map(roundItem);
+      await db.meals.add({ date, time, title: r.title || '식사', items, thumb });
+      toast(`분석 완료 · ${r.title || '식사'} ${sum(items, 'kcal')}kcal (눌러서 고칠 수 있어요)`, 3500);
+    }, (msg) => toast(msg, 3500));
   };
 
   return (
     <section className="card">
-      <div className="row-between">
-        <div className="row" style={{ gap: 10 }}>
-          <span className="icon-tile success"><Utensils size={18} /></span>
-          <div>
-            <div className="list-title">식단</div>
-            <div className="list-sub">사진을 올리면 AI가 칼로리를 추정해요</div>
-          </div>
-        </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button className="btn soft sm" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={16} />촬영</button>
-          <button className="btn soft sm" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={16} />앨범</button>
-        </div>
-        <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-        <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+      <div className="meal-sum" style={{ marginTop: 0 }}>
+        <Bar label="칼로리" now={kcal} goal={target.kcal} unit="kcal" />
+        <Bar label="단백질" now={protein} goal={target.protein} unit="g" />
+        <div className="tiny muted">탄수 {carbs}g · 지방 {fat}g{!target.kcal ? ' · 프로필에 키·나이·성별·체중을 넣으면 목표와 비교해요' : ''}</div>
       </div>
 
-      {(meals.length > 0 || target.kcal) && (
-        <div className="meal-sum">
-          <Bar label="칼로리" now={kcal} goal={target.kcal} unit="kcal" />
-          <Bar label="단백질" now={protein} goal={target.protein} unit="g" />
-          <div className="tiny muted">탄수 {carbs}g · 지방 {fat}g{!target.kcal ? ' · 프로필에 키·나이·성별·체중을 넣으면 목표와 비교해요' : ''}</div>
-        </div>
-      )}
+      <div className="meal-add">
+        <button className="btn primary grow" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={18} />사진 찍기</button>
+        <button className="btn soft grow" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={18} />앨범에서</button>
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+      {meals.length === 0 && <p className="tiny muted center" style={{ margin: '8px 0 0' }}>음식 사진을 올리면 AI가 칼로리·단백질을 계산해요</p>}
 
+      {pending.map((j) => (
+        <div key={j.id} className="meal-row">
+          {j.thumb ? <img src={j.thumb} alt="" /> : <span className="meal-ph"><Loader2 size={16} className="spin" /></span>}
+          <span className="grow"><span className="list-title" style={{ display: 'block' }}>AI가 분석 중…</span><span className="list-sub">다른 화면에 가도 계속 분석해요</span></span>
+          <Loader2 size={18} className="spin muted" />
+        </div>
+      ))}
       {meals.map((m) => (
         <button key={m.id} className="meal-row" onClick={() => setDraft(m)}>
           {m.thumb ? <img src={m.thumb} alt="" /> : <span className="meal-ph"><Utensils size={16} /></span>}
@@ -117,8 +115,8 @@ export function MealCard({ day }: { day: number }) {
       <button className="btn ghost sm" style={{ marginTop: 4 }} onClick={() => { setPhoto(null); setAsking(true); }}><Plus size={15} />글로 적어서 추가</button>
 
       {asking && (
-        <Sheet title="식단 분석" onClose={() => { if (!busy) { setAsking(false); setPhoto(null); } }}
-          footer={<button className="btn primary block" disabled={busy || (!photo && !note.trim())} onClick={analyze}>{busy ? <><Loader2 size={18} className="spin" />분석 중…</> : 'AI로 칼로리 계산'}</button>}>
+        <Sheet title="식단 분석" onClose={() => { setAsking(false); setPhoto(null); }}
+          footer={<button className="btn primary block" disabled={!photo && !note.trim()} onClick={analyze}>AI로 칼로리 계산</button>}>
           {photo
             ? <img src={photo.dataUrl} alt="식사 사진" className="meal-photo" />
             : (

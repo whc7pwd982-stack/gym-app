@@ -355,7 +355,7 @@ select.cell { font-size: 15px; }
 .kv + .kv { border-top: 1px solid var(--line); }
 .kv b { font-variant-numeric: tabular-nums; }
 
-.toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; z-index: 80; box-shadow: var(--shadow-lg); animation: up .3s var(--ease); white-space: nowrap; }
+.toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; z-index: 80; box-shadow: var(--shadow-lg); animation: up .3s var(--ease); white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); line-height: 1.4; }
 
 /* ───────── 슈퍼세트 ───────── */
 .ss-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 5; box-shadow: var(--shadow-sm); }
@@ -406,3 +406,8 @@ select.cell { font-size: 15px; }
 .diet-hint { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); margin-top: 8px; }
 .diet-ai { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
 .diet-ai-nums { font-size: 14px; margin-bottom: 8px; }
+.goal-sum { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.goal-sum .stat-label { display: block; }
+.goal-sum-nums { display: block; font-size: 15px; margin-top: 2px; }
+.meal-add { display: flex; gap: 8px; margin: 14px 0 4px; }
+.jobs-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); white-space: nowrap; }

@@ -1,4 +1,5 @@
-import { BarChart3, CalendarCheck, Dumbbell, UserRound, Utensils } from 'lucide-react';
+import { BarChart3, CalendarCheck, Dumbbell, Loader2, UserRound, Utensils } from 'lucide-react';
+import { useJobs } from './lib/jobs';
 import { useCallback, useEffect, useState } from 'react';
 import { AnalysisTab, type View } from './components/AnalysisTab';
 import { DietTab } from './components/DietTab';
@@ -51,7 +52,16 @@ export default function App() {
           ))}
         </div>
       </nav>
+      <JobsPill />
       <ToastHost />
     </div>
   );
+}
+
+/** AI 작업이 뒤에서 도는 동안 어느 화면에서든 보이는 표시 */
+function JobsPill() {
+  const jobs = useJobs();
+  if (!jobs.length) return null;
+  const names = [...new Set(jobs.map((j) => j.label))].join(' · ');
+  return <div className="jobs-pill"><Loader2 size={15} className="spin" />AI {names} 중…</div>;
 }

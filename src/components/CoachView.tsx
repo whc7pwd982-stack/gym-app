@@ -3,6 +3,7 @@ import { Loader2, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { db, useBodyweight, useSettings } from '../db';
 import { askGemini } from '../lib/ai';
+import { runJob, useJobs } from '../lib/jobs';
 import { useExerciseMap } from '../lib/exercises';
 import { muscleSets, weekStart } from '../lib/feedback';
 import { workingSets } from '../lib/progression';
@@ -32,8 +33,11 @@ export function CoachView({ sessions }: { sessions: Session[] }) {
   const routines = useLiveQuery(() => db.routines.toArray(), [], []);
   const meals = useLiveQuery(() => db.meals.where('date').aboveOrEqual(dateKey(Date.now() - 6 * DAY)).toArray(), [], []);
   const [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [answer, setAnswer] = useState<{ q: string; a: string } | null>(null);
+  // 답은 DB에 저장 → 다른 화면에 갔다 와도 남아 있다. 작업은 뒤에서 계속 돈다
+  const busy = useJobs('coach').length > 0;
+  const saved = useLiveQuery(() => db.kv.get('aiCoach'), []);
+  const answer = saved?.value as { q: string; a: string } | undefined;
+  const [asked, setAsked] = useState('');
 
   const context = () => {
     const since = Date.now() - 28 * DAY;
@@ -60,19 +64,16 @@ export function CoachView({ sessions }: { sessions: Session[] }) {
     ].join('\n\n');
   };
 
-  const ask = async (question: string) => {
+  const ask = (question: string) => {
     const text = question.trim();
     if (!text || busy) return;
-    setBusy(true);
-    try {
-      const a = await askGemini([{ text: `${context()}\n\n질문: ${text}` }], { system: SYSTEM, temperature: 0.5 });
-      setAnswer({ q: text, a: a.trim() });
-      setQ('');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'AI 응답 실패');
-    } finally {
-      setBusy(false);
-    }
+    const ctx = context();
+    setAsked(text); setQ('');
+    runJob({ kind: 'coach', label: 'AI 코치' }, async () => {
+      const a = await askGemini([{ text: `${ctx}\n\n질문: ${text}` }], { system: SYSTEM, temperature: 0.5 });
+      await db.kv.put({ key: 'aiCoach', value: { q: text, a: a.trim() } });
+      toast('AI 코치가 답했어요', 2500);
+    }, (msg) => toast(msg, 3500));
   };
 
   return (
@@ -88,7 +89,7 @@ export function CoachView({ sessions }: { sessions: Session[] }) {
         <textarea className="input" style={{ height: 84, padding: 12, resize: 'none' }} placeholder="코치에게 물어보기 (예: 벤치 정체 어떻게 깨?)" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn primary block mt" disabled={busy || !q.trim()} onClick={() => ask(q)}>{busy ? <><Loader2 size={18} className="spin" />생각 중…</> : '물어보기'}</button>
       </section>
-      {busy && !answer && <p className="small muted center">기록을 살펴보는 중이에요…</p>}
+      {busy && <p className="small muted center">{asked ? `‘${asked}’ ` : ''}답을 만드는 중이에요… 다른 화면에 가도 돼요</p>}
       {answer && (
         <section className="card">
           <div className="small bold" style={{ marginBottom: 8 }}>Q. {answer.q}</div>

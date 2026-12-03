@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Sparkles } from 'lucide-
 import { useState } from 'react';
 import { db, saveSettings } from '../db';
 import { askGemini } from '../lib/ai';
+import { runJob, useJobs } from '../lib/jobs';
 import { PHASE_INFO } from '../lib/nutrition';
 import { dateKey } from '../lib/session';
 import { useDietPlan } from '../lib/targets';
@@ -37,10 +38,16 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
   const p = useDietPlan();
   const { s } = p;
   const [day, setDay] = useState(() => Date.now());
-  const [ai, setAi] = useState<null | { kcal: number; protein: number; carbs: number; fat: number; reason: string }>(null);
-  const [busy, setBusy] = useState<'' | 'rec' | 'ask'>('');
+  const [showGoal, setShowGoal] = useState(false);
   const [q, setQ] = useState('');
-  const [answer, setAnswer] = useState<{ q: string; a: string } | null>(null);
+  // AI 결과는 DB에 저장 → 화면을 나갔다 와도 유지. 작업은 뒤에서 계속
+  const recJobs = useJobs('diet-rec'), askJobs = useJobs('diet-ask');
+  const busy: '' | 'rec' | 'ask' = recJobs.length ? 'rec' : askJobs.length ? 'ask' : '';
+  const recRow = useLiveQuery(() => db.kv.get('aiDietRec'), []);
+  const askRow = useLiveQuery(() => db.kv.get('aiDietAsk'), []);
+  const ai = recRow?.value as undefined | { kcal: number; protein: number; carbs: number; fat: number; reason: string };
+  const answer = askRow?.value as undefined | { q: string; a: string };
+  const clearAi = () => { void db.kv.delete('aiDietRec'); };
   const meals = useLiveQuery(() => db.meals.where('date').aboveOrEqual(dateKey(Date.now() - 6 * DAY)).toArray(), [], []);
 
   const missing = [!s.sex && '성별', !s.birthYear && '출생연도', !s.heightCm && '키', !p.bw && '체중'].filter(Boolean) as string[];
@@ -64,21 +71,25 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
     ].join('\n');
   };
 
-  const recommend = async () => {
-    setBusy('rec');
-    try {
-      const t = await askGemini([{ text: `${context()}\n\n이 사람의 목표에 맞는 하루 칼로리와 단백질·탄수화물·지방(g)을 추천해 줘.` }], { system: SYSTEM, schema: REC_SCHEMA, temperature: 0.3 });
+  const recommend = () => {
+    if (busy) return;
+    const ctx = context();
+    runJob({ kind: 'diet-rec', label: '목표치 추천' }, async () => {
+      const t = await askGemini([{ text: `${ctx}\n\n이 사람의 목표에 맞는 하루 칼로리와 단백질·탄수화물·지방(g)을 추천해 줘.` }], { system: SYSTEM, schema: REC_SCHEMA, temperature: 0.3 });
       const r = JSON.parse(t);
-      setAi({ kcal: Math.round(r.kcal), protein: Math.round(r.protein), carbs: Math.round(r.carbs), fat: Math.round(r.fat), reason: String(r.reason ?? '') });
-    } catch (e) { toast(e instanceof Error ? e.message : 'AI 추천 실패'); } finally { setBusy(''); }
+      await db.kv.put({ key: 'aiDietRec', value: { kcal: Math.round(r.kcal), protein: Math.round(r.protein), carbs: Math.round(r.carbs), fat: Math.round(r.fat), reason: String(r.reason ?? '') } });
+      toast('AI 목표치 추천이 나왔어요', 2500);
+    }, (msg) => toast(msg, 3500));
   };
-  const ask = async (text: string) => {
+  const ask = (text: string) => {
     if (!text.trim() || busy) return;
-    setBusy('ask');
-    try {
-      const a = await askGemini([{ text: `${context()}\n\n질문: ${text.trim()}` }], { system: SYSTEM, temperature: 0.5 });
-      setAnswer({ q: text.trim(), a: a.trim() }); setQ('');
-    } catch (e) { toast(e instanceof Error ? e.message : 'AI 응답 실패'); } finally { setBusy(''); }
+    const ctx = context(), qq = text.trim();
+    setQ('');
+    runJob({ kind: 'diet-ask', label: '식단 질문' }, async () => {
+      const a = await askGemini([{ text: `${ctx}\n\n질문: ${qq}` }], { system: SYSTEM, temperature: 0.5 });
+      await db.kv.put({ key: 'aiDietAsk', value: { q: qq, a: a.trim() } });
+      toast('AI가 답했어요', 2500);
+    }, (msg) => toast(msg, 3500));
   };
 
   const isToday = dateKey(day) === dateKey(Date.now());
@@ -88,6 +99,26 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
       <div className="large-title">식단</div>
       <p className="subtitle">목표에 맞춰 칼로리·단백질을 정하고, 사진으로 기록해요</p>
 
+      {/* ── 날짜별 식단 기록 ── */}
+      <div className="section-label row-between" style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
+        <span>{isToday ? '오늘 먹은 것' : fmtDate(day)}</span>
+        <span className="row" style={{ gap: 0 }}>
+          <button className="icon-btn sm" onClick={() => setDay(day - DAY)} aria-label="전날"><ChevronLeft size={18} /></button>
+          <button className="icon-btn sm" disabled={isToday} onClick={() => setDay(Math.min(Date.now(), day + DAY))} aria-label="다음날"><ChevronRight size={18} /></button>
+        </span>
+      </div>
+      <MealCard day={day} />
+
+      {/* ── 목표 (접기/펼치기) ── */}
+      <button className="card goal-sum" onClick={() => setShowGoal((v) => !v)} aria-expanded={showGoal}>
+        <span className="grow" style={{ textAlign: 'left' }}>
+          <span className="stat-label">내 목표 · {PHASE_INFO[s.phase].ko}{isCustom ? ' · 직접 정함' : ''}</span>
+          <span className="goal-sum-nums">{p.target.kcal != null ? <><b>{p.target.kcal.toLocaleString()}</b>kcal · 단백질 <b>{p.target.protein}</b>g</> : '프로필 정보를 넣으면 계산돼요'}</span>
+        </span>
+        <span className="small accent bold">{showGoal ? '접기' : '목표 바꾸기'}</span>
+      </button>
+      {showGoal && (
+        <>
       {/* ── 목표 ── */}
       <section className="card">
         <div className="field-label" style={{ marginBottom: 8 }}>지금 목표</div>
@@ -135,7 +166,12 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
         <p className="tiny muted mt">기초대사량 Mifflin-St Jeor · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
       </section>
 
+        </>
+      )}
+
+
       {/* ── AI ── */}
+      <div className="section-label">AI 식단 코치</div>
       <section className="card">
         <div className="row" style={{ gap: 10, marginBottom: 10 }}>
           <span className="icon-tile"><Sparkles size={18} /></span>
@@ -146,7 +182,7 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
           <div className="diet-ai">
             <div className="diet-ai-nums"><b>{ai.kcal.toLocaleString()}</b>kcal · 단백질 <b>{ai.protein}</b>g · 탄수 <b>{ai.carbs}</b>g · 지방 <b>{ai.fat}</b>g</div>
             <div className="small" style={{ whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{ai.reason}</div>
-            <button className="btn primary sm block mt" onClick={() => { setCustom({ kcal: ai.kcal, protein: ai.protein, carbs: ai.carbs, fat: ai.fat }); setAi(null); toast('AI 추천값을 목표로 정했어요'); }}>이 값으로 목표 정하기</button>
+            <button className="btn primary sm block mt" onClick={() => { setCustom({ kcal: ai.kcal, protein: ai.protein, carbs: ai.carbs, fat: ai.fat }); clearAi(); toast('AI 추천값을 목표로 정했어요'); }}>이 값으로 목표 정하기</button>
           </div>
         )}
         <div className="row wrap" style={{ gap: 6, margin: '14px 0 8px' }}>
@@ -162,15 +198,6 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
         )}
       </section>
 
-      {/* ── 날짜별 식단 기록 ── */}
-      <div className="section-label row-between" style={{ display: 'flex', alignItems: 'center' }}>
-        <span>{isToday ? '오늘 먹은 것' : fmtDate(day)}</span>
-        <span className="row" style={{ gap: 0 }}>
-          <button className="icon-btn sm" onClick={() => setDay(day - DAY)} aria-label="전날"><ChevronLeft size={18} /></button>
-          <button className="icon-btn sm" disabled={isToday} onClick={() => setDay(Math.min(Date.now(), day + DAY))} aria-label="다음날"><ChevronRight size={18} /></button>
-        </span>
-      </div>
-      <MealCard day={day} />
     </>
   );
 }
