@@ -8,6 +8,7 @@ import { PHASE_INFO } from '../lib/nutrition';
 import { dateKey } from '../lib/session';
 import { useDietPlan } from '../lib/targets';
 import type { DietTargets, Phase } from '../types';
+import { DietHistory } from './DietHistory';
 import { MealCard } from './MealCard';
 import { fmtDate, NumCell, toast } from './ui';
 
@@ -108,6 +109,7 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
         </span>
       </div>
       <MealCard day={day} />
+      <DietHistory target={p.target} selected={dateKey(day)} onPick={(t) => { setDay(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
 
       {/* ── 목표 (접기/펼치기) ── */}
       <button className="card goal-sum" onClick={() => setShowGoal((v) => !v)} aria-expanded={showGoal}>
