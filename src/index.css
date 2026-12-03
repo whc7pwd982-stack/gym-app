@@ -356,3 +356,19 @@ select.cell { font-size: 15px; }
 .kv b { font-variant-numeric: tabular-nums; }
 
 .toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; z-index: 80; box-shadow: var(--shadow-lg); animation: up .3s var(--ease); white-space: nowrap; }
+
+/* ───────── 슈퍼세트 ───────── */
+.ss-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 5; box-shadow: var(--shadow-sm); }
+.item-wrap { position: relative; }
+.item-wrap + .item-wrap::before { content: ''; position: absolute; top: 0; left: 56px; right: 0; height: 1px; background: var(--line); }
+.item-wrap .item + .item::before { display: none; }
+.item-wrap.ss { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
+.ss-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 0 16px; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.ss-undo { font-size: 12.5px; font-weight: 650; color: var(--muted); padding: 2px 4px; }
+.item-idx.ss { background: var(--accent-soft); color: var(--accent); font-size: 12px; }
+.item-idx.pick { border: 2px solid var(--line); background: var(--surface); color: var(--accent-text); }
+.item-idx.pick.on { background: var(--accent); border-color: var(--accent); }
+.ss-badge { display: inline-grid; place-items: center; min-width: 26px; height: 20px; padding: 0 5px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 11.5px; font-weight: 800; margin-right: 6px; vertical-align: 2px; }
+.ex-card.ss { box-shadow: var(--shadow-sm), inset 3px 0 0 var(--accent); }
+.ex-card.ss-cont { margin-bottom: 4px; }
+.item-wrap.ss .cell:not(.filled) { background: var(--surface); }

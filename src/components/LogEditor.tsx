@@ -6,6 +6,7 @@ import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
 import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
 import { diffWithRoutine, move, writeBackWith } from '../lib/routines';
+import { cleanGroups, supersetInfo, type SsInfo } from '../lib/superset';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
@@ -59,6 +60,7 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
     onClose();
   };
 
+  const ssInfo = supersetInfo(s.entries);
   return (
     <Sheet full onClose={close}
       title={<span className="stack-sm" style={{ gap: 0 }}><span>{s.routineName}</span><span className="small muted" style={{ fontWeight: 600 }}>{fmtDate(s.startedAt)}{dirty ? ' · 저장 안 됨' : ''}</span></span>}
@@ -68,12 +70,13 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
       {s.entries.map((en, idx) => {
         const ex = map.get(en.exerciseId);
         if (!ex) return null;
+        const g = ssInfo[idx];
         return (
-          <EntryCard key={en.uid} ex={ex} en={en} session={s} all={all} goal={settings.goal}
+          <EntryCard key={en.uid} ex={ex} en={en} session={s} all={all} goal={settings.goal} ss={g}
             first={idx === 0} last={idx === s.entries.length - 1}
             onInfo={() => setInfo(ex)}
-            onMove={(d) => update({ ...s, entries: move(s.entries, idx, idx + d) })}
-            onRemove={() => confirm(`${ex.name}을(를) 이 기록에서 뺄까요?`) && update({ ...s, entries: s.entries.filter((x) => x.uid !== en.uid) })}
+            onMove={(d) => update({ ...s, entries: cleanGroups(move(s.entries, idx, idx + d)) })}
+            onRemove={() => confirm(`${ex.name}을(를) 이 기록에서 뺄까요?`) && update({ ...s, entries: cleanGroups(s.entries.filter((x) => x.uid !== en.uid)) })}
             onChange={(fn) => patchEntry(en.uid, fn)} />
         );
       })}
@@ -105,8 +108,8 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
   );
 }
 
-function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove, onChange }: {
-  ex: Exercise; en: SessionEntry; session: Session; all: Session[]; goal: string; first: boolean; last: boolean;
+function EntryCard({ ex, en, session, all, first, last, ss, onInfo, onMove, onRemove, onChange }: {
+  ex: Exercise; en: SessionEntry; session: Session; all: Session[]; goal: string; first: boolean; last: boolean; ss: SsInfo | null;
   onInfo: () => void; onMove: (d: number) => void; onRemove: () => void; onChange: (fn: (e: SessionEntry) => SessionEntry) => void;
 }) {
   const prev = useMemo(() => lastEntryFor(all, ex.id, session.startedAt, session.id), [all, ex.id, session.startedAt, session.id]);
@@ -160,10 +163,11 @@ function EntryCard({ ex, en, session, all, first, last, onInfo, onMove, onRemove
   let n = 0;
   const grid = `set-grid ${!hasW ? 'no-w' : ''} ${!hasRir ? 'no-rir' : ''}`;
   return (
-    <section className="ex-card">
+    <section className={`ex-card ${ss ? 'ss' : ''} ${ss && !ss.last ? 'ss-cont' : ''}`}>
+      {ss?.first && <div className="ss-head" style={{ padding: '12px 16px 0' }}><span>슈퍼세트 {ss.letter} · 쉬지 않고 번갈아 하고, 한 바퀴 돈 뒤 휴식</span></div>}
       <div className="ex-head">
         <div className="grow">
-          <button className="ex-name" onClick={onInfo}>{ex.name}</button> <StretchBadge e={ex} />
+          {ss && <span className="ss-badge">{ss.label}</span>}<button className="ex-name" onClick={onInfo}>{ex.name}</button> <StretchBadge e={ex} />
           <div className="ex-meta">{prevSummary ? `지난번 ${fmtDate(prev!.session.startedAt, { month: 'numeric', day: 'numeric' })} · ${prevSummary}` : '첫 기록이에요'}</div>
         </div>
         <div className="row" style={{ gap: 0 }}>

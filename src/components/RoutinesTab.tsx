@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, ChevronRight, ChevronUp, Copy, Dumbbell, LayoutTemplate, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Dumbbell, Layers, LayoutTemplate, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { TEMPLATES } from '../data/templates';
 import { db, useSettings } from '../db';
@@ -7,7 +7,8 @@ import { analyze } from '../lib/analysis';
 import { useExerciseMap, useExercises } from '../lib/exercises';
 import { isPairedDumbbell } from '../lib/equipment';
 import { fromU, numU, unitFor } from '../lib/units';
-import { applyTemplate, draftRoutine, makeItem, move, planOf } from '../lib/routines';
+import { applyTemplate, draftRoutine, makeItem, move, planOf, uid } from '../lib/routines';
+import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
 import type { Exercise, PlanSet, Routine, RoutineItem } from '../types';
 import { AnalysisView } from './AnalysisView';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
@@ -128,7 +129,11 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
   const [info, setInfo] = useState<string | null>(null);
   const [tab, setTab] = useState<'list' | 'analysis'>('list');
   const edit = (patch: Partial<Routine>) => { setRoutine((r) => ({ ...r, ...patch })); setDirty(true); };
-  const setItems = (items: RoutineItem[]) => edit({ items });
+  const setItems = (items: RoutineItem[]) => edit({ items: cleanGroups(items) });
+  // 슈퍼세트 묶기: 고르는 중이면 선택한 종목 uid 모음
+  const [ssPick, setSsPick] = useState<Set<string> | null>(null);
+  const ss = supersetInfo(routine.items);
+  const doGroup = () => { if (!ssPick || ssPick.size < 2) return; setItems(groupItems(routine.items, ssPick, uid())); setSsPick(null); toast('슈퍼세트로 묶었어요'); };
   const patchItem = (uid: string, p: Partial<RoutineItem>) => setItems(routine.items.map((x) => (x.uid === uid ? { ...x, ...p } : x)));
   const addIds = (ids: string[]) => setItems([...routine.items, ...ids.map((i) => map.get(i)).filter(Boolean).map((e) => makeItem(e!, 4, settings.goal))]);
 
@@ -185,13 +190,36 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
       {tab === 'list' ? (
         <>
           {routine.items.length > 0 ? (
+            <>
+            {routine.items.length >= 2 && (
+              ssPick ? (
+                <div className="ss-bar">
+                  <span className="grow small"><b>{ssPick.size}개</b> 골랐어요 · 묶을 종목을 2개 이상 고르세요</span>
+                  <button className="btn sm" onClick={() => setSsPick(null)}>취소</button>
+                  <button className="btn primary sm" disabled={ssPick.size < 2} onClick={doGroup}>묶기</button>
+                </div>
+              ) : (
+                <button className="btn ghost sm" style={{ marginBottom: 8 }} onClick={() => setSsPick(new Set())}><Layers size={16} />슈퍼세트 묶기</button>
+              )
+            )}
             <div className="list">
               {routine.items.map((it, i) => {
                 const e = map.get(it.exerciseId);
                 if (!e) return null;
+                const g = ss[i];
+                const picked = ssPick?.has(it.uid);
                 return (
-                  <div key={it.uid} className="item">
-                    <span className="item-idx">{i + 1}</span>
+                  <div key={it.uid} className={`item-wrap ${g ? 'ss' : ''} ${g?.last ? 'ss-last' : ''}`}>
+                  {g?.first && (
+                    <div className="ss-head">
+                      <span>슈퍼세트 {g.letter} · {g.size}종목 번갈아, 한 바퀴 돌고 휴식</span>
+                      <button className="ss-undo" onClick={() => setItems(ungroup(routine.items, it.group!))}>풀기</button>
+                    </div>
+                  )}
+                  <div className="item">
+                    {ssPick
+                      ? <button className={`item-idx pick ${picked ? 'on' : ''}`} aria-label="슈퍼세트로 고르기" onClick={() => { const n = new Set(ssPick); if (picked) n.delete(it.uid); else n.add(it.uid); setSsPick(n); }}>{picked ? <Check size={16} /> : ''}</button>
+                      : <span className={`item-idx ${g ? 'ss' : ''}`}>{g ? g.label : i + 1}</span>}
                     <div className="grow">
                       <div className="row-between" style={{ alignItems: 'flex-start' }}>
                         <button className="list-title" style={{ textAlign: 'left' }} onClick={() => setInfo(e.id)}>{e.name} <StretchBadge e={e} /></button>
@@ -204,9 +232,11 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
                       <PlanRows ex={e} plan={planOf(it)} onChange={(plan) => patchItem(it.uid, { plan, sets: plan.length })} />
                     </div>
                   </div>
+                  </div>
                 );
               })}
             </div>
+            </>
           ) : <div className="card"><Empty title="종목을 추가해 보세요" sub="검색하거나 즐겨찾기에서 골라 담을 수 있어요" /></div>}
           <button className="btn soft block lg" onClick={() => setPicking(true)}><Plus size={20} />종목 추가</button>
           {routine.items.length > 0 && <button className="btn primary block lg mt" onClick={logToday}>{dirty ? '저장하고 오늘 이 루틴으로 기록하기' : '오늘 이 루틴으로 기록하기'}</button>}

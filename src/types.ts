@@ -42,6 +42,8 @@ export interface RoutineItem {
   repMin: number;
   repMax: number;
   restSec: number;
+  /** 슈퍼세트 묶음 id (연달아 붙은 같은 값끼리 한 묶음) */
+  group?: string;
 }
 
 export interface Routine {
@@ -70,6 +72,8 @@ export interface SessionEntry {
   repMax: number;
   restSec: number;
   sets: SetLog[];
+  /** 슈퍼세트 묶음 id (루틴에서 복사) */
+  group?: string;
 }
 
 /** 하루치 운동 기록. startedAt = 그날 정오(로컬), endedAt != null 이면 저장된 기록 */

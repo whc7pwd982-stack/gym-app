@@ -13,7 +13,7 @@ export function dateKey(t: number) { const d = new Date(t); return `${d.getFullY
 export function draftLog(day: number, r: Routine | null): Session {
   // 루틴에 정해 둔 무게·반복을 그대로 채운다(입력된 세트는 한 것으로 표시). 기록 화면에서 바꾸면 된다
   const entries: SessionEntry[] = (r?.items ?? []).map((it) => ({
-    uid: uid(), exerciseId: it.exerciseId, repMin: it.repMin, repMax: it.repMax, restSec: it.restSec,
+    uid: uid(), exerciseId: it.exerciseId, repMin: it.repMin, repMax: it.repMax, restSec: it.restSec, group: it.group,
     sets: planOf(it).map((p) => {
       const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null };
       x.done = isFilled(x);
