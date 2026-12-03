@@ -1,10 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { BookOpen, ChevronRight, Download, Flame, Smartphone, Trash2, Upload } from 'lucide-react';
+import { BookOpen, ChevronRight, Download, Smartphone, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { db, exportAll, importAll, saveBodyweight, saveSettings, useBodyweight, useSettings } from '../db';
 import { dateKey } from '../lib/session';
-import { activityFactor, ageOf, bmr, calorieTarget, proteinTarget, weeklyRateTarget } from '../lib/nutrition';
-import type { Exercise, Goal, Level, Phase, Settings, Sex } from '../types';
+import { ageOf } from '../lib/nutrition';
+import type { Exercise, Goal, Level, Settings, Sex } from '../types';
 import { AiSettings } from './AiSettings';
 import { ExerciseInfo, ExerciseList } from './ExercisePicker';
 import { Sheet, toast } from './ui';
@@ -48,31 +47,12 @@ function NumField({ label, value, onSave, suffix, placeholder, min, max }: { lab
 export function ProfileTab() {
   const s = useSettings();
   const bw = useBodyweight();
-  const recent = useLiveQuery(() => db.sessions.where('startedAt').above(Date.now() - 28 * 86400000).toArray(), [], []);
-  const weights = useLiveQuery(() => db.bodyweights.orderBy('date').toArray(), [], []);
   const [sheet, setSheet] = useState<null | 'dict'>(null);
   const [info, setInfo] = useState<Exercise | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (p: Partial<Settings>) => saveSettings({ ...s, ...p });
 
   const age = ageOf(s);
-  // 최근 4주 실제 운동한 날로 주당 횟수 추정 (기록이 없으면 주 3회로 가정)
-  const loggedDays = new Set(recent.map((x) => new Date(x.startedAt).toDateString())).size;
-  const days = loggedDays ? Math.max(1, Math.round(loggedDays / 4)) : 3;
-  const base = bmr(s, bw);
-  const maintenance = base ? Math.round(base * activityFactor(days)) : null;
-  const kcal = maintenance ? calorieTarget(maintenance, s.phase, s.level) : null;
-  const protein = bw ? proteinTarget(bw, s.phase, age) : null;
-  const rate = weeklyRateTarget(s.phase, s.level);
-
-  // 최근 2–4주 체중 변화율(주당 %)
-  let actualRate: number | null = null;
-  if (weights.length >= 2) {
-    const last = weights[weights.length - 1];
-    const lastT = new Date(last.date).getTime();
-    const ref = [...weights].reverse().find((w) => lastT - new Date(w.date).getTime() >= 13 * 86400000);
-    if (ref) actualRate = ((last.kg - ref.kg) / ref.kg) * 100 / ((lastT - new Date(ref.date).getTime()) / (7 * 86400000));
-  }
 
   const doExport = async () => {
     const data = await exportAll();
@@ -117,9 +97,6 @@ export function ProfileTab() {
         </div>
         <div className="field"><span className="field-label">세트를 어디까지 하나요?</span>
           <Opt<string> value={String(s.targetRir)} options={[['0', '실패까지', '더 못 들 때까지'], ['2', '1–2개 남기고', '여유 남기기']]} onChange={(v) => set({ targetRir: Number(v) })} />
-        </div>
-        <div className="field" style={{ marginBottom: 0 }}><span className="field-label">지금 시기</span>
-          <Opt<Phase> value={s.phase} options={[['bulk', '증량', '벌크업'], ['maintain', '유지'], ['cut', '감량', '다이어트']]} onChange={(v) => set({ phase: v })} />
         </div>
       </section>
 
@@ -170,35 +147,8 @@ export function ProfileTab() {
         </div>
       </section>
 
-      <div className="section-label">나에게 맞춘 목표</div>
-      <section className="card">
-        <div className="row" style={{ gap: 12, marginBottom: 6 }}>
-          <span className="icon-tile warning"><Flame size={20} /></span>
-          <div className="grow">
-            <div className="stat-label">하루 칼로리</div>
-            {kcal ? <div className="stat-value">{kcal.toLocaleString()}<small>kcal</small></div> : <div className="small muted">성별·출생연도·키·체중을 넣어주세요</div>}
-          </div>
-          {protein && (
-            <div style={{ textAlign: 'right' }}>
-              <div className="stat-label">단백질</div>
-              <div className="stat-value">{protein.grams}<small>g</small></div>
-            </div>
-          )}
-        </div>
-        {maintenance && <div className="kv"><span className="muted">유지 칼로리 ({loggedDays ? `최근 4주 기록 · 주 ${days}회` : '주 3회 가정'})</span><b>{maintenance.toLocaleString()}kcal</b></div>}
-        {protein && <div className="kv"><span className="muted">단백질 기준</span><b>체중 × {protein.perKg}g{protein.elderlyMin ? ` (최소 ${protein.elderlyMin}g)` : ''}</b></div>}
-        {rate && <div className="kv"><span className="muted">권장 체중 변화</span><b>주 {rate[0] > 0 ? '+' : ''}{rate[0]}~{rate[1] > 0 ? '+' : ''}{rate[1]}%</b></div>}
-        {rate && actualRate != null && (
-          <div className="kv"><span className="muted">최근 내 체중 변화</span>
-            <b className={actualRate >= Math.min(...rate) && actualRate <= Math.max(...rate) ? 'success' : ''}>주 {actualRate > 0 ? '+' : ''}{actualRate.toFixed(2)}%</b>
-          </div>
-        )}
-        <p className="tiny muted mt">
-          {s.phase === 'bulk' && '잉여가 너무 크면 근육보다 지방이 늘어요(Helms 2023). 경력이 쌓일수록 잉여를 줄여요(Iraki 2019). '}
-          {s.phase === 'cut' && '하루 500kcal 넘는 적자는 근성장을 막아요(Murphy & Koehler 2022). 감량 중엔 단백질을 2.2g/kg 이상으로(Jäger 2017). '}
-          기초대사량은 Mifflin-St Jeor 공식, 단백질은 Morton 2018 기준이에요. 의학적 조언이 아니에요.
-        </p>
-      </section>
+      <div className="section-label">식단 목표</div>
+      <p className="tiny muted" style={{ margin: '-4px 4px 12px' }}>벌크업·린매스업·감량 같은 목표와 하루 칼로리·단백질은 아래 <b>식단</b> 탭에서 정해요.</p>
 
       <div className="list">
         <button className="list-item with-icon" onClick={() => setSheet('dict')}>

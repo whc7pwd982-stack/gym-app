@@ -8,7 +8,7 @@
  *   APP_PASS     (Secret) : 앱에 넣을 암호 (나와 친구만 아는 값)
  *   GEMINI_MODEL (선택)   : 특정 모델로 고정하고 싶을 때만 (예: gemini-3.6-flash)
  */
-const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 const ORIGINS = ['https://whc7pwd982-stack.github.io', 'http://localhost:5173'];
 
 export default {
@@ -33,16 +33,26 @@ export default {
     const payload = JSON.stringify({ contents: body.contents, generationConfig: body.generationConfig, systemInstruction: body.systemInstruction });
     if (payload.length > 8_000_000) return json({ error: '사진이 너무 커요' }, 413);
 
-    // 모델 이름이 바뀌어도 동작하도록 최신 순으로 시도 (없는 모델이면 404 → 다음 모델)
-    const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL] : MODELS;
-    for (const m of models) {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-        body: payload,
-      });
-      if (r.status === 404) continue;
-      return new Response(await r.text(), { status: r.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+    // 모델이 없거나(404) 붐비거나(503 "high demand")·한도(429)·일시 오류(500)면 다음 모델로 넘어간다.
+    // 한 바퀴 다 실패하면 잠깐 쉬고 한 번 더 시도.
+    const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...MODELS.filter((m) => m !== env.GEMINI_MODEL)] : MODELS;
+    const RETRY = new Set([404, 429, 500, 503]);
+    let last = null;
+    for (let round = 0; round < 2; round++) {
+      if (round) await new Promise((ok) => setTimeout(ok, 1500));
+      for (const m of models) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
+          body: payload,
+        });
+        if (r.ok || !RETRY.has(r.status)) return new Response(await r.text(), { status: r.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+        last = { status: r.status, text: await r.text() };
+      }
+    }
+    if (last && last.status !== 404) {
+      const busy = last.status === 503 || last.status === 500;
+      return json({ error: busy ? 'Gemini가 지금 붐벼요. 잠시 후 다시 해 주세요' : last.status === 429 ? 'Gemini 사용 한도에 걸렸어요. 잠시 후(또는 내일) 다시 해 주세요' : 'Gemini 오류' }, last.status);
     }
     return json({ error: '쓸 수 있는 Gemini 모델을 못 찾았어요. GEMINI_MODEL 값을 넣어 주세요' }, 502);
   },

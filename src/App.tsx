@@ -1,6 +1,7 @@
-import { BarChart3, CalendarCheck, Dumbbell, UserRound } from 'lucide-react';
+import { BarChart3, CalendarCheck, Dumbbell, UserRound, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AnalysisTab, type View } from './components/AnalysisTab';
+import { DietTab } from './components/DietTab';
 import { LogTab } from './components/LogTab';
 import { ProfileTab } from './components/ProfileTab';
 import { RoutinesTab } from './components/RoutinesTab';
@@ -9,9 +10,9 @@ import { requestPersistence } from './db';
 import { draftLog } from './lib/session';
 import type { Routine, Session } from './types';
 
-type Tab = 'log' | 'routines' | 'analysis' | 'profile';
+type Tab = 'log' | 'routines' | 'diet' | 'analysis' | 'profile';
 const TABS: [Tab, string, typeof Dumbbell][] = [
-  ['log', '기록', CalendarCheck], ['routines', '루틴', Dumbbell], ['analysis', '분석', BarChart3], ['profile', '프로필', UserRound],
+  ['log', '기록', CalendarCheck], ['routines', '루틴', Dumbbell], ['diet', '식단', Utensils], ['analysis', '분석', BarChart3], ['profile', '프로필', UserRound],
 ];
 
 function savedTab(): Tab {
@@ -36,6 +37,7 @@ export default function App() {
       <main>
         {tab === 'log' && <LogTab openDraft={openLog} onOpened={onOpened} goAnalysis={(v) => { setAnalysisView(v ?? 'week'); setTab('analysis'); }} />}
         {tab === 'routines' && <RoutinesTab onLog={logRoutineToday} />}
+        {tab === 'diet' && <DietTab goProfile={() => setTab('profile')} />}
         {tab === 'analysis' && <AnalysisTab key={analysisView} initialView={analysisView} />}
         {tab === 'profile' && <ProfileTab />}
       </main>

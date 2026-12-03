@@ -92,7 +92,9 @@ export interface Session {
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 export type Sex = 'male' | 'female';
 export type Goal = 'hypertrophy' | 'strength' | 'both';
-export type Phase = 'bulk' | 'maintain' | 'cut';
+export type Phase = 'bulk' | 'lean' | 'maintain' | 'recomp' | 'cut';
+/** 식단 목표를 직접 정한 값 (비우면 추천값) */
+export interface DietTargets { kcal?: number | null; protein?: number | null; carbs?: number | null; fat?: number | null }
 
 export interface Settings {
   bodyweight: number | null;
@@ -116,6 +118,8 @@ export interface Settings {
   targetRir: number;
   /** 종목별 봉 설정 (바벨컬은 고정 바벨, 벤치는 20kg 봉 등) */
   barPrefs?: Record<string, BarPref>;
+  /** 식단 목표 직접 수정값 */
+  dietTargets?: DietTargets;
   /** 기본 무게 단위 (새 종목은 이 단위로 시작) */
   unit: WUnit;
   /** 종목별 무게 단위 (파운드 기구가 섞인 헬스장용) */

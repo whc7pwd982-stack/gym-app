@@ -1,18 +1,45 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, useBodyweight, useSettings } from '../db';
-import { activityFactor, ageOf, bmr, calorieTarget, proteinTarget } from './nutrition';
+import { activityFactor, adjustHint, ageOf, bmr, calorieTarget, macroSplit, proteinTarget, weeklyRateTarget } from './nutrition';
 
-/** 하루 목표 칼로리·단백질 (프로필 정보 + 최근 4주 운동 횟수). 정보가 부족하면 null */
-export function useDailyTargets() {
+/** 최근 2주 이상 간격의 체중 기록으로 주당 변화율(%) */
+export function weeklyRate(weights: { date: string; kg: number }[]) {
+  if (weights.length < 2) return null;
+  const last = weights[weights.length - 1];
+  const lastT = new Date(last.date).getTime();
+  const ref = [...weights].reverse().find((w) => lastT - new Date(w.date).getTime() >= 13 * 86400000);
+  if (!ref) return null;
+  return (((last.kg - ref.kg) / ref.kg) * 100) / ((lastT - new Date(ref.date).getTime()) / (7 * 86400000));
+}
+
+/** 식단 계획: 추천값(근거 기반) + 직접 정한 값 + 실제 체중 변화 */
+export function useDietPlan() {
   const s = useSettings();
   const bw = useBodyweight();
   const recent = useLiveQuery(() => db.sessions.where('startedAt').above(Date.now() - 28 * 86400000).toArray(), [], []);
+  const weights = useLiveQuery(() => db.bodyweights.orderBy('date').toArray(), [], []);
   const loggedDays = new Set(recent.map((x) => new Date(x.startedAt).toDateString())).size;
   const days = loggedDays ? Math.max(1, Math.round(loggedDays / 4)) : 3;
   const base = bmr(s, bw);
   const maintenance = base ? Math.round(base * activityFactor(days)) : null;
-  return {
-    kcal: maintenance ? calorieTarget(maintenance, s.phase, s.level) : null,
-    protein: bw ? proteinTarget(bw, s.phase, ageOf(s)).grams : null,
-  };
+  const age = ageOf(s);
+  const kcal = maintenance ? calorieTarget(maintenance, s.phase, s.level) : null;
+  const prot = bw ? proteinTarget(bw, s.phase, age) : null;
+  const split = kcal && prot && bw ? macroSplit(kcal, prot.grams, bw) : null;
+  const rec = { kcal, protein: prot ? Math.max(prot.grams, prot.elderlyMin ?? 0) : null, carbs: split?.carbs ?? null, fat: split?.fat ?? null };
+  const c = s.dietTargets ?? {};
+  // 칼로리·단백질을 직접 바꾸면 지방·탄수는 (직접 정하지 않은 한) 그에 맞춰 다시 나눈다
+  const tk = c.kcal ?? rec.kcal, tp = c.protein ?? rec.protein;
+  const fat = c.fat ?? (tk && tp && bw ? macroSplit(tk, tp, bw).fat : rec.fat);
+  const carbs = c.carbs ?? (tk && tp != null && fat != null ? Math.max(0, Math.round((tk - tp * 4 - fat * 9) / 4)) : rec.carbs);
+  const target = { kcal: tk, protein: tp, carbs, fat };
+  const range = weeklyRateTarget(s.phase, s.level);
+  const actual = weeklyRate(weights);
+  return { s, bw, age, days, loggedDays, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
+}
+
+/** 하루 목표 칼로리·단백질 (직접 정한 값 우선) */
+export function useDailyTargets() {
+  const p = useDietPlan();
+  return { kcal: p.target.kcal, protein: p.target.protein };
 }

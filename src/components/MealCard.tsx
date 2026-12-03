@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Loader2, Plus, Trash2, Utensils, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, Loader2, Plus, Trash2, Utensils, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { db } from '../db';
 import { askGemini, imageToBase64 } from '../lib/ai';
@@ -42,6 +42,7 @@ export function MealCard({ day }: { day: number }) {
   const meals = useLiveQuery(() => db.meals.where('date').equals(key).sortBy('time'), [key], []);
   const target = useDailyTargets();
   const fileRef = useRef<HTMLInputElement>(null);
+  const albumRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<Meal | null>(null);
   const [busy, setBusy] = useState(false);
   const [photo, setPhoto] = useState<{ data: string; mimeType: string; dataUrl: string } | null>(null);
@@ -84,11 +85,15 @@ export function MealCard({ day }: { day: number }) {
           <span className="icon-tile success"><Utensils size={18} /></span>
           <div>
             <div className="list-title">식단</div>
-            <div className="list-sub">사진을 찍으면 AI가 칼로리를 추정해요</div>
+            <div className="list-sub">사진을 올리면 AI가 칼로리를 추정해요</div>
           </div>
         </div>
-        <button className="btn soft sm" onClick={() => fileRef.current?.click()}><Camera size={16} />사진</button>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="btn soft sm" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={16} />촬영</button>
+          <button className="btn soft sm" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={16} />앨범</button>
+        </div>
         <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+        <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       </div>
 
       {(meals.length > 0 || target.kcal) && (
@@ -116,7 +121,12 @@ export function MealCard({ day }: { day: number }) {
           footer={<button className="btn primary block" disabled={busy || (!photo && !note.trim())} onClick={analyze}>{busy ? <><Loader2 size={18} className="spin" />분석 중…</> : 'AI로 칼로리 계산'}</button>}>
           {photo
             ? <img src={photo.dataUrl} alt="식사 사진" className="meal-photo" />
-            : <button className="meal-photo empty" onClick={() => fileRef.current?.click()}><Camera size={28} /><span>사진 찍기 · 고르기 (선택)</span></button>}
+            : (
+              <div className="row" style={{ gap: 8 }}>
+                <button className="meal-photo empty grow" onClick={() => fileRef.current?.click()}><Camera size={26} /><span>촬영</span></button>
+                <button className="meal-photo empty grow" onClick={() => albumRef.current?.click()}><ImageIcon size={26} /><span>앨범에서</span></button>
+              </div>
+            )}
           <div className="field mt">
             <span className="field-label">메모 <span className="muted">(선택 · 양이나 메뉴를 적으면 더 정확해요)</span></span>
             <textarea className="input" style={{ height: 84, padding: 12, resize: 'none' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 밥 반 공기만 먹음, 닭가슴살 150g" />

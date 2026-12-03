@@ -389,3 +389,20 @@ select.cell { font-size: 15px; }
 .meal-nums .cell { height: 38px; font-size: 15px; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ───────── 식단 탭 ───────── */
+.phase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.phase-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; background: var(--surface-2); border: 1.5px solid transparent; }
+.phase-opt b { font-size: 14.5px; letter-spacing: -0.02em; }
+.phase-opt span { font-size: 11px; color: var(--muted); }
+.phase-opt.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.phase-opt.on span { color: var(--accent); }
+.diet-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.diet-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; color: var(--text-2); }
+.diet-cell small { font-size: 10.5px; color: var(--muted); font-weight: 600; text-align: center; }
+.diet-cell .cell { font-size: 16px; }
+.diet-cell.custom .cell { border-color: var(--accent); }
+.diet-warn { font-size: 13px; padding: 10px 12px; border-radius: 12px; background: var(--warning-soft); color: var(--text); margin-bottom: 12px; }
+.diet-hint { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); margin-top: 8px; }
+.diet-ai { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.diet-ai-nums { font-size: 14px; margin-bottom: 8px; }
