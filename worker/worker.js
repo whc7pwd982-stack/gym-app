@@ -8,7 +8,8 @@
  *   APP_PASS     (Secret) : 앱에 넣을 암호 (나와 친구만 아는 값)
  *   GEMINI_MODEL (선택)   : 특정 모델로 고정하고 싶을 때만 (예: gemini-3.6-flash)
  */
-const MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+// 3.8은 무료 한도가 아주 작아서 맨 뒤. 3.6이 붐비면 2.5 Flash(생각 끔) → 3.5 Flash-Lite 순
+const MODELS = ['gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 const ORIGINS = ['https://whc7pwd982-stack.github.io', 'http://localhost:5173'];
 
 export default {
@@ -66,7 +67,9 @@ export default {
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
-      console.log(JSON.stringify({ model: m, status: res.status, ms: Date.now() - t0, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
+      let use;
+      try { const u = JSON.parse(res.text).usageMetadata; use = u && { in: u.promptTokenCount, out: u.candidatesTokenCount, think: u.thoughtsTokenCount ?? 0 }; } catch { /* 무시 */ }
+      console.log(JSON.stringify({ model: m, status: res.status, ms: Date.now() - t0, use, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
       // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
       if (res.status === 429) cool.set(m, Date.now() + 10 * 60 * 1000);
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
