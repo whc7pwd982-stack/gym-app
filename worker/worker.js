@@ -33,25 +33,48 @@ export default {
     const payload = JSON.stringify({ contents: body.contents, generationConfig: body.generationConfig, systemInstruction: body.systemInstruction });
     if (payload.length > 8_000_000) return json({ error: '사진이 너무 커요' }, 413);
 
-    // 모델이 없거나(404) 붐비거나(503 "high demand")·한도(429)·일시 오류(500)면 다음 모델로 넘어간다.
-    // 한 바퀴 다 실패하면 잠깐 쉬고 한 번 더 시도.
+    // 모델이 없거나(404)·붐비거나(503)·한도(429)·오류(500)·너무 오래 걸리면(12초) 다음 모델로.
+    // 한도 초과·붐빈 모델은 잠시 맨 뒤로 미룬다. 답하기 전 "생각"은 최소로(속도).
     const models = env.GEMINI_MODEL ? [env.GEMINI_MODEL, ...MODELS.filter((m) => m !== env.GEMINI_MODEL)] : MODELS;
-    const RETRY = new Set([404, 429, 500, 503]);
-    let last = null;
-    for (let round = 0; round < 2; round++) {
-      if (round) await new Promise((ok) => setTimeout(ok, 1500));
-      for (const m of models) {
+    const cool = (globalThis.__cool ??= new Map());
+    const now = Date.now();
+    const order = [...models.filter((m) => !(cool.get(m) > now)), ...models.filter((m) => cool.get(m) > now)];
+    const RETRY = new Set([404, 429, 500, 503, 504]);
+    const call = async (m, gc, timeout) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeout);
+      try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-          body: payload,
+          body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction }),
+          signal: ctrl.signal,
         });
-        if (r.ok || !RETRY.has(r.status)) return new Response(await r.text(), { status: r.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
-        last = { status: r.status, text: await r.text() };
+        return { status: r.status, text: await r.text() };
+      } catch {
+        return { status: 504, text: 'timeout' };
+      } finally {
+        clearTimeout(timer);
       }
+    };
+    let last = null;
+    for (const [i, m] of order.entries()) {
+      const t0 = Date.now();
+      const thinking = m.startsWith('gemini-2') ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
+      const timeout = i === order.length - 1 ? 30000 : 12000;
+      let res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout);
+      // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
+      if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
+      // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
+      console.log(JSON.stringify({ model: m, status: res.status, ms: Date.now() - t0, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
+      // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
+      if (res.status === 429) cool.set(m, Date.now() + 10 * 60 * 1000);
+      else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
+      if (res.status === 200 || !RETRY.has(res.status)) return new Response(res.text, { status: res.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'X-Model': m } });
+      last = res;
     }
     if (last && last.status !== 404) {
-      const busy = last.status === 503 || last.status === 500;
+      const busy = last.status === 503 || last.status === 500 || last.status === 504;
       return json({ error: busy ? 'Gemini가 지금 붐벼요. 잠시 후 다시 해 주세요' : last.status === 429 ? 'Gemini 사용 한도에 걸렸어요. 잠시 후(또는 내일) 다시 해 주세요' : 'Gemini 오류' }, last.status);
     }
     return json({ error: '쓸 수 있는 Gemini 모델을 못 찾았어요. GEMINI_MODEL 값을 넣어 주세요' }, 502);
