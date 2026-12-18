@@ -1,0 +1,58 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db';
+import { askGeminiChat, type Turn } from './ai';
+import { runJob } from './jobs';
+
+/**
+ * AI 코치 대화 하나를 운동(분석 탭)과 식단(식단 탭)이 같이 쓴다.
+ * 폰에는 최근 50개 메시지만 남기고, AI에는 최근 12개만 보낸다(앞 대화를 이어가기 위해).
+ */
+export interface ChatMsg { role: 'user' | 'model'; text: string; t: number }
+const KEY = 'aiChat';
+const KEEP = 50, SEND = 12;
+
+export function useChat(): ChatMsg[] {
+  const row = useLiveQuery(() => db.kv.get(KEY), []);
+  return (row?.value as ChatMsg[] | undefined) ?? [];
+}
+
+async function load(): Promise<ChatMsg[]> {
+  return ((await db.kv.get(KEY))?.value as ChatMsg[] | undefined) ?? [];
+}
+async function append(m: ChatMsg) {
+  const all = [...(await load()), m].slice(-KEEP);
+  await db.kv.put({ key: KEY, value: all });
+}
+export async function clearChat() {
+  await db.kv.delete(KEY);
+}
+
+const SYSTEM = `너는 nextrep 앱의 개인 코치야. 근거 기반으로 근비대·점진적 과부하 운동과 스포츠 영양을 함께 봐. 한국어로 짧고 구체적으로 답해.
+데이터 규칙
+- 아래 [데이터]에 있는 사실만 써. 없으면 "기록이 없어요"라고 말하고 지어내지 마.
+- 날짜는 [데이터]에 붙은 "오늘/어제/N일 전" 표기를 그대로 써. 네가 날짜를 다시 계산하지 마.
+- 숫자(무게·횟수·세트·칼로리·%)를 들어서 말하고, 앱이 계산해 둔 추세·정체·평균을 우선 근거로 삼아.
+운동 원칙
+- 근육별 주당 세트는 주동 1·보조 0.5. 주 10~20세트 이상도 괜찮고, 볼륨·무게를 늘리는 쪽을 권해. 세트는 실패 지점(RIR 0~2)까지 하는 사람이야.
+- 정체(최근 3번 추정 1RM 그대로)면 세트 추가·반복 범위 변경·종목 교체 중 하나를 구체적으로 제안해.
+영양 원칙
+- 벌크 유지+10~20%·주 0.25~0.5% 증량(Iraki 2019), 린매스업 +5%(Helms 2023), 단백질 1.6g/kg 이상(Morton 2018), 감량 중 2.3~3.1g/kg(Jäger 2017), 감량 주 0.5~1%(Helms 2014), 하루 500kcal 넘는 적자는 근성장 방해(Murphy & Koehler 2022).
+- 실제 체중 변화가 있으면 그걸 가장 중요하게 보고 칼로리 조정을 제안해.
+답 형식
+- 결론 한 줄 → 근거 숫자 → 할 일 2~4개('•'). 마크다운 기호(#, **) 금지. 앞 대화를 이어서 답해.
+- 질환·부상은 전문가 상담을 권해.`;
+
+/** 질문 보내기: 내 질문은 바로 저장, 답은 뒤에서 받아 저장(다른 화면에 가도 계속) */
+export async function sendChat(text: string, facts: () => string, onError: (m: string) => void) {
+  const q = text.trim();
+  if (!q) return;
+  const history = await load();
+  await append({ role: 'user', text: q, t: Date.now() });
+  const msgs: ChatMsg[] = [...history.slice(-SEND), { role: 'user', text: q, t: 0 }];
+  const contents: Turn[] = msgs.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
+  const system = `${SYSTEM}\n\n[데이터]\n${facts()}`;
+  runJob({ kind: 'coach', label: 'AI 코치' }, async () => {
+    const a = await askGeminiChat(contents, { system, temperature: 0.4, thinking: 'low' });
+    await append({ role: 'model', text: a.trim(), t: Date.now() });
+  }, onError);
+}

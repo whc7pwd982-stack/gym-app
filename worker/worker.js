@@ -63,8 +63,10 @@ export default {
     let last = null;
     for (const [i, m] of order.entries()) {
       const t0 = Date.now();
-      const thinking = m.startsWith('gemini-2') ? { thinkingBudget: 0 } : { thinkingLevel: 'minimal' };
-      const timeout = i === order.length - 1 ? 30000 : 12000;
+      // 생각 수준: 앱이 요청한 값(코치 질문은 low), 없으면 minimal(빠르게)
+      const lv = ['minimal', 'low', 'medium'].includes(body.thinking) ? body.thinking : 'minimal';
+      const thinking = m.startsWith('gemini-2') ? { thinkingBudget: { minimal: 0, low: 1024, medium: 4096 }[lv] } : { thinkingLevel: lv };
+      const timeout = i === order.length - 1 ? 40000 : lv === 'minimal' ? 12000 : 25000;
       let res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout);
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);

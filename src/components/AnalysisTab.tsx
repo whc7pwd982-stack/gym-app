@@ -31,7 +31,7 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
         <button className={view === 'lift' ? 'on' : ''} onClick={() => setView('lift')}>1RM</button>
         <button className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>AI 코치</button>
       </div>
-      {view === 'coach' ? <CoachView sessions={sessions} />
+      {view === 'coach' ? <CoachView />
         : view === 'lift' ? <LiftView sessions={sessions} />
         : view === 'next' ? <NextView sessions={sessions} />
         : <PeriodView key={period} mode={period} setMode={setPeriod} sessions={sessions} />}
@@ -276,8 +276,8 @@ function LiftView({ sessions }: { sessions: Session[] }) {
           </section>
           <div className="section-label">최근 기록</div>
           <div className="list">
-            {[...series].reverse().slice(0, 5).map((p) => (
-              <div key={p.t} className="list-item"><span className="grow small muted">{fmtDate(p.t, { month: 'numeric', day: 'numeric' })}</span><span className="small">{p.top}</span><b className="tnum" style={{ minWidth: 56, textAlign: 'right' }}>{fmtU(p.e1rm, u)}</b></div>
+            {[...series].reverse().slice(0, 5).map((p, i) => (
+              <div key={`${p.t}-${i}`} className="list-item"><span className="grow small muted">{fmtDate(p.t, { month: 'numeric', day: 'numeric' })}</span><span className="small">{p.top}</span><b className="tnum" style={{ minWidth: 56, textAlign: 'right' }}>{fmtU(p.e1rm, u)}</b></div>
             ))}
           </div>
         </>

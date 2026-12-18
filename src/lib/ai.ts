@@ -14,10 +14,17 @@ export async function saveAiConfig(c: AiConfig | null) {
   else await db.kv.put({ key: AI_KEY, value: { url: c.url.trim().replace(/\/+$/, ''), pass: c.pass } });
 }
 
-type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+export type Turn = { role: 'user' | 'model'; parts: Part[] };
+type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium' };
 
 /** Gemini 호출 (중계 서버 경유). json이면 JSON 응답을 파싱해서 돌려준다 */
-export async function askGemini(parts: Part[], opts: { system?: string; schema?: object; temperature?: number } = {}): Promise<string> {
+export async function askGemini(parts: Part[], opts: Opts = {}): Promise<string> {
+  return askGeminiChat([{ role: 'user', parts }], opts);
+}
+
+/** 여러 턴 대화(앞 대화 포함)로 Gemini 호출 */
+export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<string> {
   const cfg = await getAiConfig();
   if (!cfg) throw new Error('프로필 → AI 연결에서 서버 주소와 암호를 먼저 넣어 주세요');
   let r: Response;
@@ -26,7 +33,8 @@ export async function askGemini(parts: Part[], opts: { system?: string; schema?:
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-App-Pass': cfg.pass },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts }],
+        contents,
+        thinking: opts.thinking,
         systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
         generationConfig: {
           temperature: opts.temperature ?? 0.4,
