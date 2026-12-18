@@ -13,7 +13,6 @@ export function FeedbackList({ items }: { items: ExerciseFeedback[] }) {
     <div className="fb-list">
       {[...items].sort((a, b) => order[a.kind] - order[b.kind]).map((f) => (
         <div key={f.exerciseId} className="fb">
-          <span className={`icon-tile ${META[f.kind].cls}`}>{META[f.kind].icon}</span>
           <div className="grow">
             <div className="row-between"><span className="fb-title ellipsis">{f.name}</span><span className={`badge ${f.kind === 'weight' ? 'success' : f.kind === 'sets' ? 'warning' : 'accent'}`}>{META[f.kind].label}</span></div>
             <div className="fb-text">{f.text}</div>

@@ -9,10 +9,8 @@ import { isPairedDumbbell } from '../lib/equipment';
 import { fromU, numU, unitFor } from '../lib/units';
 import { applyTemplate, draftRoutine, makeItem, move, planOf, uid } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
-import type { Exercise, MuscleCode, PlanSet, Routine, RoutineItem } from '../types';
-import { MUSCLES } from '../data/muscles';
-import { inRange, muscleSets, weekStart } from '../lib/feedback';
-import { AnalysisView, VolumeBars } from './AnalysisView';
+import type { Exercise, PlanSet, Routine, RoutineItem } from '../types';
+import { AnalysisView } from './AnalysisView';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
@@ -27,7 +25,6 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
     await db.transaction('rw', db.routines, () => Promise.all(next.map((r, i) => db.routines.update(r.id!, { order: i }))));
   };
 
-  const map = useExerciseMap();
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').toArray(), [], []);
   const [reordering, setReordering] = useState(false);
   // 루틴별 마지막 운동 날짜
@@ -36,15 +33,6 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
     for (const x of sessions) if (x.routineId != null && x.endedAt) m.set(x.routineId, Math.max(m.get(x.routineId) ?? 0, x.startedAt));
     return m;
   }, [sessions]);
-  // 루틴이 주로 쓰는 근육 3개
-  const topMuscles = (r: Routine) => {
-    const sum = new Map<MuscleCode, number>();
-    for (const it of r.items) { const e = map.get(it.exerciseId); if (e) for (const [m, w] of Object.entries(e.primary) as [MuscleCode, number][]) sum.set(m, (sum.get(m) ?? 0) + w * it.sets); }
-    return [...sum.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m]) => MUSCLES[m].ko);
-  };
-  const ws = weekStart();
-  const weekly = useMemo(() => muscleSets(inRange(sessions, ws, ws + 7 * 86400000), map), [sessions, ws, map]);
-  const hasWeek = Object.values(weekly).some((v) => v > 0);
 
   if (open) return <RoutineEditor key={open.id ?? 'new'} initial={open} onBack={() => setOpen(null)} onLog={onLog} />;
 
@@ -64,13 +52,11 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
         <div className="list mt">
           {routines.map((r, i) => {
             const last = lastDone.get(r.id!);
-            const muscles = topMuscles(r);
             return (
-              <div key={r.id} className="list-item" style={{ alignItems: 'flex-start' }}>
+              <div key={r.id} className="list-item">
                 <button className="grow" style={{ textAlign: 'left' }} onClick={() => setOpen(r)}>
                   <div className="list-title">{r.name} {r.items.some((x) => x.group) && <span className="chip dark">슈퍼세트</span>}</div>
                   <div className="list-sub ellipsis">{r.items.length}종목 · {r.items.reduce((sum, x) => sum + x.sets, 0)}세트{last ? ` · 마지막 ${fmtDate(last, { month: 'long', day: 'numeric' })}` : ''}</div>
-                  {muscles.length > 0 && <div className="chips" style={{ marginTop: 6 }}>{muscles.map((m) => <span key={m} className="chip">{m}</span>)}</div>}
                 </button>
                 {reordering ? (
                   <div className="order">
@@ -84,13 +70,6 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
             );
           })}
         </div>
-      )}
-
-      {hasWeek && (
-        <>
-          <div className="section-label">이번 주 근육별 세트</div>
-          <section className="card"><VolumeBars weekly={weekly} /></section>
-        </>
       )}
 
       <button className="link center-link" onClick={() => setShowTemplates(true)}>추천 분할로 시작하기<ChevronRight size={16} /></button>

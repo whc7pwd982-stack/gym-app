@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BarChart3, ChevronLeft, ChevronRight, Dumbbell, Pin, Search } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Pin, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db, useBodyweight, useSettings } from '../db';
@@ -12,7 +12,6 @@ import { fmtU, numU, unitFor } from '../lib/units';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
 import { CoachView } from './CoachView';
-import { FeedbackList } from './Feedback';
 import { Empty, fmtDate, fmtKg } from './ui';
 
 const DAY = 86400000;
@@ -21,12 +20,13 @@ export type View = 'week' | 'month' | 'next' | 'lift' | 'coach';
 export function AnalysisTab({ initialView }: { initialView?: View }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), [], []);
   const [view, setView] = useState<View>(initialView ?? 'week');
+  const [period, setPeriod] = useState<'week' | 'month'>(initialView === 'month' ? 'month' : 'week');
+  const isSum = view === 'week' || view === 'month';
   return (
     <>
       <div className="large-title">분석</div>
       <div className="utabs">
-        <button className={view === 'week' ? 'on' : ''} onClick={() => setView('week')}>주간</button>
-        <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>월간</button>
+        <button className={isSum ? 'on' : ''} onClick={() => setView('week')}>요약</button>
         <button className={view === 'next' ? 'on' : ''} onClick={() => setView('next')}>다음 목표</button>
         <button className={view === 'lift' ? 'on' : ''} onClick={() => setView('lift')}>1RM</button>
         <button className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>AI 코치</button>
@@ -34,7 +34,7 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
       {view === 'coach' ? <CoachView sessions={sessions} />
         : view === 'lift' ? <LiftView sessions={sessions} />
         : view === 'next' ? <NextView sessions={sessions} />
-        : <PeriodView key={view} mode={view} sessions={sessions} />}
+        : <PeriodView key={period} mode={period} setMode={setPeriod} sessions={sessions} />}
     </>
   );
 }
@@ -48,65 +48,51 @@ function SearchBox({ q, setQ, placeholder }: { q: string; setQ: (v: string) => v
   );
 }
 
-/** 다음 목표: 루틴별로 묶어 보거나, 기록한 종목 전체를 검색해서 본다 */
+/** 다음 목표: 루틴별로 묶어서, 종목마다 다음에 들 무게·횟수 한 줄 */
 function NextView({ sessions }: { sessions: Session[] }) {
   const map = useExerciseMap();
   const settings = useSettings();
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
-  const [mode, setMode] = useState<'routine' | 'exercise'>('routine');
   const [q, setQ] = useState('');
   const fbAll = useMemo(() => allExerciseFeedback(sessions, map, settings, 0), [sessions, map, settings]);
-  const fbById = useMemo(() => new Map(fbAll.map((f) => [f.exerciseId, f])), [fbAll]);
+  const fbById = useMemo(() => new Map(fbAll.map((x) => [x.exerciseId, x])), [fbAll]);
   const matches = (id: string) => !q.trim() || searchExercises([map.get(id)!].filter(Boolean), q).length > 0;
-
+  const inRoutine = new Set(routines.flatMap((r) => r.items.map((it) => it.exerciseId)));
+  const others = fbAll.filter((x) => !inRoutine.has(x.exerciseId) && matches(x.exerciseId));
+  const row = (id: string, key: string) => {
+    const ex = map.get(id); if (!ex) return null;
+    const fb = fbById.get(id);
+    return (
+      <div key={key} className="list-item">
+        <div className="grow"><div className="list-title">{ex.name}</div><div className="list-sub">{fb ? fb.text.replace(/^다음 목표 /, '') : '아직 기록이 없어요'}</div></div>
+      </div>
+    );
+  };
   return (
     <>
-      <SearchBox q={q} setQ={setQ} placeholder="종목 검색 · 벤치, ㄹㅍㄷ, 삼두" />
-      <div className="seg">
-        <button className={mode === 'routine' ? 'on' : ''} onClick={() => setMode('routine')}>루틴별</button>
-        <button className={mode === 'exercise' ? 'on' : ''} onClick={() => setMode('exercise')}>종목별</button>
-      </div>
-      {mode === 'routine' ? (
-        routines.length === 0 ? <div className="card"><Empty icon={<Dumbbell size={26} />} title="루틴이 없어요" sub="루틴을 만들면 루틴별 다음 목표를 모아서 보여드려요" /></div> : (
-          routines.map((r) => {
-            const items = r.items.filter((it) => matches(it.exerciseId) || (q.trim() && r.name.includes(q.trim())));
-            if (!items.length) return null;
-            return (
-              <div key={r.id}>
-                <div className="section-label">{r.name}</div>
-                <section className="card" style={{ paddingTop: 6, paddingBottom: 6 }}>
-                  <div className="fb-list">
-                    {items.map((it) => {
-                      const ex = map.get(it.exerciseId);
-                      const f = fbById.get(it.exerciseId);
-                      if (!ex) return null;
-                      return f ? <FeedbackList key={it.uid} items={[f]} /> : (
-                        <div key={it.uid} className="fb">
-                          <span className="icon-tile gray"><Dumbbell size={18} /></span>
-                          <div className="grow"><div className="fb-title">{ex.name}</div><div className="fb-text muted">아직 기록이 없어요. 한 번 기록하면 다음 목표를 계산해요.</div></div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              </div>
-            );
-          })
-        )
-      ) : (
-        (() => {
-          const list = fbAll.filter((f) => matches(f.exerciseId));
-          return list.length
-            ? <section className="card" style={{ paddingTop: 6, paddingBottom: 6 }}><FeedbackList items={list} /></section>
-            : <div className="card"><Empty icon={<Search size={26} />} title={q ? '찾는 종목의 기록이 없어요' : '기록한 종목이 없어요'} /></div>;
-        })()
+      <SearchBox q={q} setQ={setQ} placeholder="종목 검색" />
+      {routines.map((r) => {
+        const items = r.items.filter((it) => matches(it.exerciseId) || (q.trim() && r.name.includes(q.trim())));
+        if (!items.length) return null;
+        return (
+          <div key={r.id}>
+            <div className="section-label">{r.name}</div>
+            <div className="list">{items.map((it) => row(it.exerciseId, it.uid))}</div>
+          </div>
+        );
+      })}
+      {others.length > 0 && (
+        <>
+          <div className="section-label">루틴 밖 종목</div>
+          <div className="list">{others.map((x) => row(x.exerciseId, x.exerciseId))}</div>
+        </>
       )}
+      {!routines.length && !others.length && <p className="small muted" style={{ margin: 4 }}>기록하면 종목별 다음 목표가 여기에 나와요.</p>}
     </>
   );
 }
 
-
-function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Session[] }) {
+function PeriodView({ mode, setMode, sessions }: { mode: 'week' | 'month'; setMode: (m: 'week' | 'month') => void; sessions: Session[] }) {
   const map = useExerciseMap();
   const [offset, setOffset] = useState(0);
   const isCurrent = offset === 0;
@@ -130,6 +116,10 @@ function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Sess
   return (
     <>
       {/* 핵심 숫자 하나(볼륨)를 크게, 나머지는 한 줄로 */}
+      <div className="mini-seg">
+        <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>주간</button>
+        <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>월간</button>
+      </div>
       <div className="row-between" style={{ margin: '2px 0 8px' }}>
         <button className="icon-btn sm" onClick={() => setOffset(offset + 1)} aria-label="이전"><ChevronLeft size={18} /></button>
         <span className="small bold">{isCurrent ? (mode === 'week' ? '이번 주' : '이번 달') : range.label}{isCurrent && <span className="muted" style={{ fontWeight: 500 }}> · {range.label}</span>}</span>
@@ -139,26 +129,13 @@ function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Sess
         <div className="hero-label">{mode === 'week' ? '주간' : '월간'} 볼륨</div>
         <div className="hero-big">{numU(cur.volume, settings.unit) >= 10000 ? `${(numU(cur.volume, settings.unit) / 1000).toFixed(1)}` : fmtU(cur.volume, settings.unit)}<small>{numU(cur.volume, settings.unit) >= 10000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div>
         {prev.volume > 0 && cur.volume !== prev.volume && <div className="hero-up">{cur.volume > prev.volume ? '▲' : '▼'} {prevLabel}보다 {Math.abs(Math.round(((cur.volume - prev.volume) / prev.volume) * 100))}%</div>}
-        <div className="hero-row"><span>운동한 날 <b>{cur.count}</b></span><span>세트 <b>{cur.sets}</b></span><span>PR <b>{cur.prs.length}</b></span></div>
+        <div className="hero-row"><span>운동한 날 <b>{cur.count}</b></span><span>세트 <b>{cur.sets}</b></span></div>
       </div>
 
       {cur.count === 0 ? <p className="small muted" style={{ margin: '4px' }}>이 기간에는 기록이 없어요.</p> : (
         <>
           <div className="section-label">근육별 세트 · {prevLabel} 대비</div>
           <section className="card"><VolumeBars weekly={cur.muscles} prev={prev.muscles} prevLabel={prevLabel} /></section>
-          {cur.prs.length > 0 && (
-            <>
-              <div className="section-label">PR 갱신</div>
-              <div className="list">
-                {cur.prs.map((p) => { const pu = unitFor(map.get(p.id), settings); const fr = Math.round(numU(p.from, pu)), to = Math.round(numU(p.to, pu)); return (
-                  <div key={p.name} className="list-item">
-                    <div className="grow"><div className="list-title">{p.name}</div><div className="list-sub">추정 1RM {fr} → {to}{pu}</div></div>
-                    <span className="pr-badge">+{to - fr}{pu}</span>
-                  </div>
-                ); })}
-              </div>
-            </>
-          )}
         </>
       )}
 
@@ -189,12 +166,12 @@ function WeightCard({ mode }: { mode: 'week' | 'month' }) {
               <div className="chart" style={{ marginTop: 10 }}>
                 <ResponsiveContainer width="100%" height={160}>
                   <AreaChart data={pts} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
-                    <defs><linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--success)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--success)" stopOpacity={0} /></linearGradient></defs>
+                    <defs><linearGradient id="gw" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0} /></linearGradient></defs>
                     <CartesianGrid stroke="var(--line)" vertical={false} />
                     <XAxis dataKey="date" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
                     <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
                     <Tooltip contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }} formatter={(v) => [`${v}kg`, '체중']} />
-                    <Area type="monotone" dataKey="kg" stroke="var(--success)" strokeWidth={2.5} fill="url(#gw)" dot={{ r: 3, fill: 'var(--success)' }} />
+                    <Area type="monotone" dataKey="kg" stroke="var(--accent)" strokeWidth={2.5} fill="url(#gw)" dot={{ r: 3, fill: 'var(--accent)' }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -252,48 +229,49 @@ function LiftView({ sessions }: { sessions: Session[] }) {
 
   return (
     <>
-      <SearchBox q={q} setQ={(v) => { setQ(v); }} placeholder={`기록한 종목 ${logged.length}개 중 검색`} />
+      {logged.length > 8 && <SearchBox q={q} setQ={setQ} placeholder={`기록한 종목 ${logged.length}개 중 검색`} />}
       {q && shown.length === 0 && <p className="muted small" style={{ margin: '-4px 4px 10px' }}>“{q}”에 맞는 종목 기록이 없어요.</p>}
       <div className="scroll-x">
         {shown.map((id) => <button key={id} className={`pill ${id === selected ? 'on' : ''}`} onClick={() => setExId(id)}>{pins.includes(id) && <Pin size={13} />}{map.get(id)?.name}</button>)}
       </div>
       {latest ? (
         <>
-          <section className="card">
+          {/* 추정 1RM이 주인공 */}
+          <div className="hero">
             <div className="row-between">
-              <div className="stat-label">{ex?.name} · 추정 1RM</div>
-              <button className={`btn sm ${pins.includes(selected) ? 'soft' : ''}`} onClick={() => togglePin(selected)}><Pin size={14} />{pins.includes(selected) ? '고정됨' : '고정'}</button>
+              <span className="hero-label">{ex?.name} · 추정 1RM</span>
+              <button className="hero-pin" onClick={() => togglePin(selected)} aria-label={pins.includes(selected) ? '고정 풀기' : '맨 앞에 고정'}><Pin size={15} fill={pins.includes(selected) ? 'currentColor' : 'none'} /></button>
             </div>
-            <div className="row" style={{ alignItems: 'baseline', gap: 10 }}>
-              <span className="hero-num">{fmtU(latest.e1rm, u)}<small>{u}</small></span>
-              {change != null && <span className={`delta ${change > 0 ? 'up' : 'down'}`} style={{ fontSize: 14 }}>{change > 0 ? '▲' : change < 0 ? '▼' : ''} {fmtU(Math.abs(change), u)}{u} · 4주</span>}
-            </div>
-            <div className="small muted" style={{ marginTop: 4 }}>최고 {fmtU(best, u)}{u} · {latest.top}</div>
-            {bw && BIG_LIFTS[selected] && <div className="badge accent mt">체중의 {(latest.e1rm / bw).toFixed(2)}배</div>}
-            <div className="chart" style={{ marginTop: 16 }}>
-              <ResponsiveContainer width="100%" height={200}>
-                <AreaChart data={data} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
-                  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.25} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0} /></linearGradient></defs>
-                  <CartesianGrid stroke="var(--line)" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis domain={['dataMin - 5', 'dataMax + 5']} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }} formatter={(v) => [`${v}${u}`, '추정 1RM']} />
-                  <Area type="monotone" dataKey="e1rm" stroke="var(--accent)" strokeWidth={2.5} fill="url(#g)" dot={{ r: 3, fill: 'var(--accent)' }} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-          <div className="section-label">지금 들 수 있는 무게 (추정)</div>
+            <div className="hero-big">{fmtU(latest.e1rm, u)}<small>{u}</small></div>
+            {change != null && change !== 0 && <div className="hero-up">{change > 0 ? '▲' : '▼'} 4주 전보다 {fmtU(Math.abs(change), u)}{u}</div>}
+            <div className="hero-row"><span>최고 <b>{fmtU(best, u)}{u}</b></span>{bw && BIG_LIFTS[selected] && <span>체중의 <b>{(latest.e1rm / bw).toFixed(2)}배</b></span>}</div>
+          </div>
+          {data.length > 1 && (
+            <section className="card">
+              <div className="chart">
+                <ResponsiveContainer width="100%" height={180}>
+                  <AreaChart data={data} margin={{ top: 6, right: 10, left: -18, bottom: 0 }}>
+                    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity={0.18} /><stop offset="100%" stopColor="var(--accent)" stopOpacity={0} /></linearGradient></defs>
+                    <CartesianGrid stroke="var(--line)" vertical={false} />
+                    <XAxis dataKey="date" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis domain={['dataMin - 5', 'dataMax + 5']} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} allowDecimals={false} />
+                    <Tooltip contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }} formatter={(v) => [`${v}${u}`, '추정 1RM']} />
+                    <Area type="monotone" dataKey="e1rm" stroke="var(--accent)" strokeWidth={2.5} fill="url(#g)" dot={{ r: 3, fill: 'var(--accent)' }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
+          <div className="section-label">지금 들 수 있는 무게</div>
           <section className="card">
             <div className="rm-table">
               {rmTable(numU(latest.e1rm, u), u === 'lb' ? 5 : ex?.increment ?? 2.5).map((r) => <div key={r.reps} className="rm-cell"><b>{fmtKg(r.kg)}</b><span>{r.reps}RM</span></div>)}
             </div>
-            <p className="tiny muted mt">nRM = n회까지 겨우 들 수 있는 무게. Epley 공식으로 계산하고, 적어둔 RIR(남긴 반복 수)은 반복 수에 더해요. 데드리프트는 실제보다 낮게 나올 수 있어요 (LeSuer 1997).</p>
           </section>
           <div className="section-label">최근 기록</div>
           <div className="list">
-            {[...series].reverse().slice(0, 8).map((p) => (
-              <div key={p.t} className="list-item"><div className="grow"><div className="list-title">{fmtDate(p.t)}</div><div className="list-sub">{p.top}</div></div><b className="tnum">{fmtU(p.e1rm, u)}{u}</b></div>
+            {[...series].reverse().slice(0, 5).map((p) => (
+              <div key={p.t} className="list-item"><span className="grow small muted">{fmtDate(p.t, { month: 'numeric', day: 'numeric' })}</span><span className="small">{p.top}</span><b className="tnum" style={{ minWidth: 56, textAlign: 'right' }}>{fmtU(p.e1rm, u)}</b></div>
             ))}
           </div>
         </>

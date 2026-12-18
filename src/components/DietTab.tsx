@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { db, saveSettings } from '../db';
 import { askGemini } from '../lib/ai';
@@ -175,10 +175,7 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
       {/* ── AI ── */}
       <div className="section-label">AI 식단 코치</div>
       <section className="card">
-        <div className="row" style={{ gap: 10, marginBottom: 10 }}>
-          <span className="icon-tile"><Sparkles size={18} /></span>
-          <div className="small text-2 grow">AI가 내 체중 변화·식단 기록까지 보고 목표치를 추천하고, 질문에 답해요</div>
-        </div>
+        <p className="small muted" style={{ marginBottom: 10 }}>체중 변화와 식단 기록을 보고 목표치를 추천하고 질문에 답해요</p>
         <button className="btn soft block" disabled={!!busy} onClick={recommend}>{busy === 'rec' ? <><Loader2 size={18} className="spin" />계산 중…</> : 'AI에게 목표치 추천받기'}</button>
         {ai && (
           <div className="diet-ai">

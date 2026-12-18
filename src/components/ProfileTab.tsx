@@ -1,4 +1,5 @@
-import { BookOpen, ChevronRight, Download, Smartphone, Trash2, Upload } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Check, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { db, exportAll, importAll, saveBodyweight, saveSettings, useBodyweight, useSettings } from '../db';
 import { dateKey } from '../lib/session';
@@ -44,15 +45,53 @@ function NumField({ label, value, onSave, suffix, placeholder, min, max }: { lab
   );
 }
 
+type SheetKey = null | 'body' | 'level' | 'goal' | 'rir' | 'unit' | 'kg' | 'lb' | 'ai' | 'dict' | 'install';
+
+const LEVEL: [Level, string, string][] = [['beginner', '초보', '1년 미만'], ['intermediate', '중급', '1–3년'], ['advanced', '상급', '3년 이상']];
+const GOAL: [Goal, string, string][] = [['hypertrophy', '근육 키우기', '6–12회'], ['strength', '힘 키우기', '3–6회'], ['both', '둘 다', '5–10회']];
+const RIR: [string, string, string][] = [['0', '실패까지', '더 못 들 때까지'], ['2', '1–2개 남기고', '여유 남기기']];
+const UNIT: [string, string, string][] = [['kg', 'kg', '킬로그램'], ['lb', 'lb', '파운드 — 종목마다 기록 화면에서 따로 바꿀 수도 있어요']];
+
+/** 설정 한 줄: 이름 · 지금 값 · > */
+function Row({ label, value, onClick, danger }: { label: string; value?: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button className="list-item" onClick={onClick}>
+      <span className={`grow list-title ${danger ? 'danger' : ''}`}>{label}</span>
+      {value && <span className="small muted" style={{ maxWidth: '55%', textAlign: 'right' }}>{value}</span>}
+      {!danger && <ChevronRight size={18} className="chev" />}
+    </button>
+  );
+}
+
+/** 하나 고르는 창 */
+function Pick<T extends string>({ title, value, options, onPick, onClose }: { title: string; value: T | null; options: [T, string, string?][]; onPick: (v: T) => void; onClose: () => void }) {
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <div className="list">
+        {options.map(([v, label, sub]) => (
+          <button key={v} className="list-item" onClick={() => { onPick(v); onClose(); }}>
+            <div className="grow"><div className="list-title">{label}</div>{sub && <div className="list-sub">{sub}</div>}</div>
+            {value === v && <Check size={20} />}
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
 export function ProfileTab() {
   const s = useSettings();
   const bw = useBodyweight();
-  const [sheet, setSheet] = useState<null | 'dict'>(null);
+  const ai = useLiveQuery(() => db.kv.get('ai'), []);
+  const [sheet, setSheet] = useState<SheetKey>(null);
   const [info, setInfo] = useState<Exercise | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const set = (p: Partial<Settings>) => saveSettings({ ...s, ...p });
+  const close = () => setSheet(null);
 
   const age = ageOf(s);
+  const label = <T extends string>(opts: [T, string, string?][], v: T | null) => opts.find((o) => o[0] === v)?.[1] ?? '정하기';
+  const body = [s.sex === 'male' ? '남성' : s.sex === 'female' ? '여성' : null, age ? `${age}세` : null, s.heightCm ? `${s.heightCm}cm` : null].filter(Boolean).join(' · ');
 
   const doExport = async () => {
     const data = await exportAll();
@@ -77,112 +116,107 @@ export function ProfileTab() {
   return (
     <>
       <div className="large-title">프로필</div>
-      <p className="subtitle">정보를 넣으면 칼로리·단백질·반복 범위가 나에게 맞춰져요</p>
 
-      <section className="card">
-        <div className="field"><span className="field-label">성별</span><Opt<Sex> value={s.sex} options={[['male', '남성'], ['female', '여성']]} onChange={(v) => set({ sex: v })} /></div>
-        <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
-          <NumField label="출생연도" min={1920} max={new Date().getFullYear() - 10} value={s.birthYear} onSave={(v) => set({ birthYear: v })} suffix={age ? `만 ${age}세` : ''} placeholder="1998" />
-          <NumField label="키" min={100} max={250} value={s.heightCm} onSave={(v) => set({ heightCm: v })} suffix="cm" placeholder="175" />
-          <NumField label="체중" min={20} max={300} value={bw} onSave={(v) => v != null && saveBodyweight(dateKey(Date.now()), v)} suffix="kg · 오늘 체중으로 기록" placeholder="70" />
-        </div>
-      </section>
+      {/* 내 정보 요약 — 누르면 수정 */}
+      <button className="hero" style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 8 }} onClick={() => setSheet('body')}>
+        <div className="row-between"><span className="hero-label">내 정보</span><span className="hero-label">수정</span></div>
+        <div className="hero-big">{bw ?? '–'}<small>kg</small></div>
+        <div className="hero-row"><span>{body || '성별·나이·키를 넣으면 칼로리와 단백질이 계산돼요'}</span></div>
+      </button>
 
-      <section className="card">
-        <div className="field"><span className="field-label">운동 경력</span>
-          <Opt<Level> value={s.level} options={[['beginner', '초보', '1년 미만'], ['intermediate', '중급', '1–3년'], ['advanced', '상급', '3년 이상']]} onChange={(v) => set({ level: v })} />
-        </div>
-        <div className="field"><span className="field-label">운동 목표</span>
-          <Opt<Goal> value={s.goal} options={[['hypertrophy', '근육 키우기', '6–12회'], ['strength', '힘 키우기', '3–6회'], ['both', '둘 다', '5–10회']]} onChange={(v) => set({ goal: v })} />
-        </div>
-        <div className="field"><span className="field-label">세트를 어디까지 하나요?</span>
-          <Opt<string> value={String(s.targetRir)} options={[['0', '실패까지', '더 못 들 때까지'], ['2', '1–2개 남기고', '여유 남기기']]} onChange={(v) => set({ targetRir: Number(v) })} />
-        </div>
-      </section>
-
-      <div className="section-label">우리 헬스장 무게 단위</div>
-      <section className="card">
-        <div className="field"><span className="field-label">기본 단위 <span className="muted">(파운드 기구는 기록 화면에서 무게 칸 제목 "kg ⇄"를 눌러 종목별로 바꿀 수 있어요)</span></span>
-          <Opt<string> value={s.unit} options={[['kg', 'kg', '킬로그램'], ['lb', 'lb', '파운드']]} onChange={(v) => set({ unit: v as 'kg' | 'lb' })} />
-        </div>
-        <p className="tiny muted" style={{ marginBottom: 12 }}>다음 무게를 추천할 때 실제로 만들 수 있는 무게만 골라요. 기록은 kg으로 저장돼서 단위를 바꿔도 예전 기록·1RM은 그대로예요.</p>
-        <div className="field"><span className="field-label">바벨 · 원판 — 가장 작은 원판 (한쪽)</span>
-          <Opt<string> value={String(s.plateSide)} options={[['1.25', '1.25kg', '한 번에 +2.5kg'], ['2.5', '2.5kg', '한 번에 +5kg'], ['5', '5kg', '한 번에 +10kg']]} onChange={(v) => set({ plateSide: Number(v) })} />
-        </div>
-        <div className="field"><span className="field-label">기본 바벨 봉 무게 <span className="muted">(바벨컬처럼 다른 봉을 쓰는 종목은 기록 화면에서 따로 정해요)</span></span>
-          <Opt<string> value={String(s.barKg)} options={[['20', '20kg', '올림픽 봉'], ['15', '15kg', '여성용 봉'], ['10', '10kg', '짧은 봉']]} onChange={(v) => set({ barKg: Number(v) })} />
-        </div>
-        <div className="field"><span className="field-label">스미스 머신 봉 실제 무게 <span className="muted">(기록은 프리 봉 20kg 기준으로 입력하면 돼요)</span></span>
-          <Opt<string> value={String(s.smithBarKg)} options={[['5', '5kg', '가벼운 기종'], ['10', '10kg', '모르면 이것'], ['15', '15kg'], ['20', '20kg', '프리와 같음']]} onChange={(v) => set({ smithBarKg: Number(v) })} />
-        </div>
-        <div className="field"><span className="field-label">덤벨 간격</span>
-          <Opt<string> value={String(s.dumbbellStep)} options={[['1', '1kg'], ['2', '2kg'], ['2.5', '2.5kg']]} onChange={(v) => set({ dumbbellStep: Number(v) })} />
-        </div>
-        <div className="row" style={{ gap: 10 }}>
-          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">머신 핀 간격</span>
-            <Opt<string> value={String(s.machineStep)} options={[['2.5', '2.5kg'], ['5', '5kg']]} onChange={(v) => set({ machineStep: Number(v) })} />
-          </div>
-          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">케이블 간격</span>
-            <Opt<string> value={String(s.cableStep)} options={[['2.5', '2.5kg'], ['5', '5kg']]} onChange={(v) => set({ cableStep: Number(v) })} />
-          </div>
-        </div>
-      </section>
-
-      <div className="section-label">파운드(lb) 기구 간격</div>
-      <section className="card">
-        <p className="tiny muted" style={{ marginBottom: 12 }}>lb로 바꾼 종목에만 써요. 바벨 봉은 45lb로 가정하고, 종목마다 기록 화면에서 바꿀 수 있어요.</p>
-        <div className="field"><span className="field-label">바벨 · 원판 — 가장 작은 원판 (한쪽)</span>
-          <Opt<string> value={String(s.lbPlateSide)} options={[['2.5', '2.5lb', '한 번에 +5lb'], ['5', '5lb', '한 번에 +10lb']]} onChange={(v) => set({ lbPlateSide: Number(v) })} />
-        </div>
-        <div className="field"><span className="field-label">덤벨 간격</span>
-          <Opt<string> value={String(s.lbDumbbellStep)} options={[['2.5', '2.5lb'], ['5', '5lb']]} onChange={(v) => set({ lbDumbbellStep: Number(v) })} />
-        </div>
-        <div className="row" style={{ gap: 10 }}>
-          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">머신 핀 간격</span>
-            <Opt<string> value={String(s.lbMachineStep)} options={[['5', '5lb'], ['10', '10lb'], ['15', '15lb']]} onChange={(v) => set({ lbMachineStep: Number(v) })} />
-          </div>
-          <div className="field grow" style={{ marginBottom: 0 }}><span className="field-label">케이블 간격</span>
-            <Opt<string> value={String(s.lbCableStep)} options={[['2.5', '2.5lb'], ['5', '5lb'], ['10', '10lb']]} onChange={(v) => set({ lbCableStep: Number(v) })} />
-          </div>
-        </div>
-      </section>
-
-      <div className="section-label">식단 목표</div>
-      <p className="tiny muted" style={{ margin: '-4px 4px 12px' }}>벌크업·린매스업·감량 같은 목표와 하루 칼로리·단백질은 아래 <b>식단</b> 탭에서 정해요.</p>
-
+      <div className="section-label">운동</div>
       <div className="list">
-        <button className="list-item with-icon" onClick={() => setSheet('dict')}>
-          <span className="icon-tile gray"><BookOpen size={20} /></span>
-          <div className="grow"><div className="list-title">종목 사전 · 즐겨찾기</div><div className="list-sub">256개 종목과 자극 부위</div></div>
-          <ChevronRight size={18} className="chev" />
-        </button>
+        <Row label="운동 경력" value={label(LEVEL, s.level)} onClick={() => setSheet('level')} />
+        <Row label="운동 목표" value={label(GOAL, s.goal)} onClick={() => setSheet('goal')} />
+        <Row label="세트 강도" value={label(RIR, String(s.targetRir))} onClick={() => setSheet('rir')} />
       </div>
 
-      <AiSettings />
+      <div className="section-label">헬스장 장비</div>
+      <div className="list">
+        <Row label="기본 단위" value={s.unit} onClick={() => setSheet('unit')} />
+        <Row label="kg 기구" value={`원판 ${s.plateSide} · 덤벨 ${s.dumbbellStep} · 머신 ${s.machineStep}`} onClick={() => setSheet('kg')} />
+        <Row label="lb 기구" value={`원판 ${s.lbPlateSide} · 덤벨 ${s.lbDumbbellStep} · 머신 ${s.lbMachineStep}`} onClick={() => setSheet('lb')} />
+      </div>
+
+      <div className="section-label">앱</div>
+      <div className="list">
+        <Row label="AI 연결" value={(ai?.value as { url?: string } | undefined)?.url ? '연결됨' : '설정 안 됨'} onClick={() => setSheet('ai')} />
+        <Row label="종목 사전" value="256개" onClick={() => setSheet('dict')} />
+        <Row label="아이폰에 설치" onClick={() => setSheet('install')} />
+      </div>
 
       <div className="section-label">데이터</div>
       <div className="list">
-        <button className="list-item with-icon" onClick={doExport}>
-          <span className="icon-tile success"><Download size={20} /></span>
-          <div className="grow"><div className="list-title">백업 내보내기</div><div className="list-sub">‘파일’ 앱이나 iCloud Drive에 저장해 두세요</div></div>
-        </button>
-        <button className="list-item with-icon" onClick={() => fileRef.current?.click()}>
-          <span className="icon-tile gray"><Upload size={20} /></span>
-          <div className="grow"><div className="list-title">백업 불러오기</div></div>
-        </button>
-        <div className="list-item with-icon">
-          <span className="icon-tile gray"><Smartphone size={20} /></span>
-          <div className="grow"><div className="list-title">아이폰에 설치</div><div className="list-sub">Safari → 공유 → 홈 화면에 추가. 기록은 이 기기에만 저장돼요</div></div>
-        </div>
-        <button className="list-item with-icon" onClick={async () => { if (confirm('모든 루틴과 기록을 지울까요? 되돌릴 수 없어요.') && confirm('정말 지울까요? 백업을 먼저 하는 걸 추천해요.')) { await db.delete(); location.reload(); } }}>
-          <span className="icon-tile" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}><Trash2 size={20} /></span>
-          <div className="grow"><div className="list-title danger">모든 데이터 삭제</div></div>
-        </button>
+        <Row label="백업 내보내기" onClick={doExport} />
+        <Row label="백업 불러오기" onClick={() => fileRef.current?.click()} />
+        <Row label="모든 데이터 삭제" danger onClick={async () => { if (confirm('모든 루틴과 기록을 지울까요? 되돌릴 수 없어요.') && confirm('정말 지울까요? 백업을 먼저 하는 걸 추천해요.')) { await db.delete(); location.reload(); } }} />
       </div>
+      <p className="tiny muted center" style={{ margin: '4px 0 12px' }}>기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
 
+      {sheet === 'body' && (
+        <Sheet title="내 정보" onClose={close}>
+          <div className="field"><span className="field-label">성별</span><Opt<Sex> value={s.sex} options={[['male', '남성'], ['female', '여성']]} onChange={(v) => set({ sex: v })} /></div>
+          <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+            <NumField label="출생연도" min={1920} max={new Date().getFullYear() - 10} value={s.birthYear} onSave={(v) => set({ birthYear: v })} suffix={age ? `만 ${age}세` : ''} placeholder="1998" />
+            <NumField label="키" min={100} max={250} value={s.heightCm} onSave={(v) => set({ heightCm: v })} suffix="cm" placeholder="175" />
+            <NumField label="체중" min={20} max={300} value={bw} onSave={(v) => v != null && saveBodyweight(dateKey(Date.now()), v)} suffix="kg · 오늘 체중으로" placeholder="70" />
+          </div>
+          <p className="tiny muted mt">칼로리·단백질 목표 계산에 써요. 식단 목표(벌크업·감량 등)는 식단 탭에서 정해요.</p>
+        </Sheet>
+      )}
+      {sheet === 'level' && <Pick title="운동 경력" value={s.level} options={LEVEL} onPick={(v) => set({ level: v })} onClose={close} />}
+      {sheet === 'goal' && <Pick title="운동 목표" value={s.goal} options={GOAL} onPick={(v) => set({ goal: v })} onClose={close} />}
+      {sheet === 'rir' && <Pick title="세트를 어디까지 하나요?" value={String(s.targetRir)} options={RIR} onPick={(v) => set({ targetRir: Number(v) })} onClose={close} />}
+      {sheet === 'unit' && <Pick title="기본 단위" value={s.unit} options={UNIT} onPick={(v) => set({ unit: v as 'kg' | 'lb' })} onClose={close} />}
+      {sheet === 'kg' && (
+        <Sheet title="kg 기구" onClose={close}>
+          <p className="tiny muted" style={{ marginBottom: 12 }}>다음 무게를 추천할 때 우리 헬스장에서 실제로 만들 수 있는 무게만 골라요.</p>
+          <div className="field"><span className="field-label">가장 작은 원판 (한쪽)</span>
+            <Opt<string> value={String(s.plateSide)} options={[['1.25', '1.25kg', '+2.5kg씩'], ['2.5', '2.5kg', '+5kg씩'], ['5', '5kg', '+10kg씩']]} onChange={(v) => set({ plateSide: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">기본 바벨 봉</span>
+            <Opt<string> value={String(s.barKg)} options={[['20', '20kg', '올림픽 봉'], ['15', '15kg', '여성용 봉'], ['10', '10kg', '짧은 봉']]} onChange={(v) => set({ barKg: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">스미스 봉 실제 무게</span>
+            <Opt<string> value={String(s.smithBarKg)} options={[['5', '5kg'], ['10', '10kg', '모르면 이것'], ['15', '15kg'], ['20', '20kg']]} onChange={(v) => set({ smithBarKg: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">덤벨 간격</span>
+            <Opt<string> value={String(s.dumbbellStep)} options={[['1', '1kg'], ['2', '2kg'], ['2.5', '2.5kg']]} onChange={(v) => set({ dumbbellStep: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">머신 핀 간격</span>
+            <Opt<string> value={String(s.machineStep)} options={[['2.5', '2.5kg'], ['5', '5kg']]} onChange={(v) => set({ machineStep: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">케이블 간격</span>
+            <Opt<string> value={String(s.cableStep)} options={[['2.5', '2.5kg'], ['5', '5kg']]} onChange={(v) => set({ cableStep: Number(v) })} />
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'lb' && (
+        <Sheet title="lb 기구" onClose={close}>
+          <p className="tiny muted" style={{ marginBottom: 12 }}>lb로 바꾼 종목에만 써요. 바벨 봉은 45lb로 가정해요.</p>
+          <div className="field"><span className="field-label">가장 작은 원판 (한쪽)</span>
+            <Opt<string> value={String(s.lbPlateSide)} options={[['2.5', '2.5lb', '+5lb씩'], ['5', '5lb', '+10lb씩']]} onChange={(v) => set({ lbPlateSide: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">덤벨 간격</span>
+            <Opt<string> value={String(s.lbDumbbellStep)} options={[['2.5', '2.5lb'], ['5', '5lb']]} onChange={(v) => set({ lbDumbbellStep: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">머신 핀 간격</span>
+            <Opt<string> value={String(s.lbMachineStep)} options={[['5', '5lb'], ['10', '10lb'], ['15', '15lb']]} onChange={(v) => set({ lbMachineStep: Number(v) })} />
+          </div>
+          <div className="field"><span className="field-label">케이블 간격</span>
+            <Opt<string> value={String(s.lbCableStep)} options={[['2.5', '2.5lb'], ['5', '5lb'], ['10', '10lb']]} onChange={(v) => set({ lbCableStep: Number(v) })} />
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'ai' && <Sheet title="AI 연결" onClose={close}><AiSettings bare /></Sheet>}
+      {sheet === 'install' && (
+        <Sheet title="아이폰에 설치" onClose={close}>
+          <p className="small text-2" style={{ lineHeight: 1.7 }}>1. Safari로 이 앱 주소를 열어요<br />2. 아래쪽 공유 버튼을 눌러요<br />3. ‘홈 화면에 추가’를 눌러요<br /><br />기록은 이 기기 안에만 저장돼요. 다른 폰으로 옮길 땐 백업 내보내기 → 불러오기를 쓰세요.</p>
+        </Sheet>
+      )}
       {sheet === 'dict' && (
-        <Sheet title="종목 사전" onClose={() => setSheet(null)} full>
+        <Sheet title="종목 사전" onClose={close} full>
           <ExerciseList onInfo={setInfo} />
           {info && <ExerciseInfo e={info} onClose={() => setInfo(null)} />}
         </Sheet>

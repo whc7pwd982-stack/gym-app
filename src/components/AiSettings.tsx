@@ -1,12 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { AI_KEY, askGemini, saveAiConfig, type AiConfig } from '../lib/ai';
 import { toast } from './ui';
 
 /** 프로필: AI 중계 서버 주소·암호 (이 기기에만 저장) */
-export function AiSettings() {
+export function AiSettings({ bare }: { bare?: boolean } = {}) {
   const row = useLiveQuery(() => db.kv.get(AI_KEY), []);
   const cur = row?.value as AiConfig | undefined;
   const [url, setUrl] = useState('');
@@ -36,12 +35,9 @@ export function AiSettings() {
 
   return (
     <>
-      <div className="section-label">AI 연결</div>
-      <section className="card">
-        <div className="row" style={{ gap: 10, marginBottom: 12 }}>
-          <span className="icon-tile"><Sparkles size={18} /></span>
-          <p className="tiny muted grow" style={{ margin: 0 }}>식단 사진 칼로리 계산과 AI 코치에 써요. 주소·암호는 이 폰에만 저장되고 백업 파일에는 들어가지 않아요.</p>
-        </div>
+      {!bare && <div className="section-label">AI 연결</div>}
+      <section className={bare ? '' : 'card'}>
+        <p className="tiny muted" style={{ marginBottom: 12 }}>식단 사진 칼로리 계산과 AI 코치에 써요. 주소·암호는 이 폰에만 저장되고 백업 파일에는 들어가지 않아요.</p>
         <div className="field"><span className="field-label">서버 주소</span>
           <input className="input" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="https://….workers.dev" value={url} onChange={(e) => setUrl(e.target.value)} />
         </div>

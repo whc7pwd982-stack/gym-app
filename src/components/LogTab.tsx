@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
 import { fmtU, numU, unitFor } from '../lib/units';
 import { workingSets } from '../lib/progression';
-import { bestBefore, e1rmOf } from '../lib/strength';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
 import { inRange, muscleSets, weekStart } from '../lib/feedback';
@@ -17,7 +16,7 @@ import { fmtDate, Sheet, toast } from './ui';
 const DAY = 86400000;
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
 
-export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft: Session | null; onOpened: () => void; goAnalysis: (v?: 'week' | 'next') => void; goDiet: () => void }) {
+export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | null; onOpened: () => void; goAnalysis?: (v?: 'week' | 'next') => void; goDiet: () => void }) {
   const map = useExerciseMap();
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').toArray(), [], []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
@@ -49,21 +48,16 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
     setEditing(draftLog(sel, r));
   };
 
-  // 그날 한 운동 요약: 세트·볼륨·PR 수
+  // 그날 요약: 세트·볼륨 + 먹은 칼로리
   const dayStats = useMemo(() => {
-    let sets = 0, volume = 0, prs = 0;
-    for (const s of daySessions) {
-      const st = sessionStats(s, map, settings.smithBarKg);
-      sets += st.sets; volume += st.volume;
-      for (const en of s.entries) {
-        const best = Math.max(0, ...workingSets(en).map((x) => e1rmOf(x) ?? 0));
-        const before = bestBefore(sessions, en.exerciseId, s.startedAt, s.id);
-        if (best > 0 && before > 0 && best > before) prs++;
-      }
-    }
-    return { sets, volume, prs };
-  }, [daySessions, map, settings.smithBarKg, sessions]);
+    let sets = 0, volume = 0;
+    for (const x of daySessions) { const st = sessionStats(x, map, settings.smithBarKg); sets += st.sets; volume += st.volume; }
+    return { sets, volume };
+  }, [daySessions, map, settings.smithBarKg]);
   const volU = numU(dayStats.volume, settings.unit);
+  const dayMeals = useLiveQuery(() => db.meals.where('date').equals(dateKey(sel)).toArray(), [sel], []);
+  const kcal = Math.round(dayMeals.reduce((a2, m) => a2 + m.items.reduce((b2, it) => b2 + (it.kcal || 0), 0), 0));
+  const target = useDailyTargets();
 
   return (
     <>
@@ -81,68 +75,47 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
         {monthView ? <MonthCalendar sel={sel} setSel={setSel} has={(t) => byDay.has(dateKey(t))} /> : <WeekStrip sel={sel} setSel={setSel} has={(t) => byDay.has(dateKey(t))} />}
       </div>
 
-      {daySessions.length > 0 ? (
-        <>
-          {/* 그날 요약 */}
-          <div className="hero">
-            <div className="hero-label">{daySessions.map((x) => x.routineName).join(' · ')}</div>
-            <div className="hero-stats">
-              <div><div className="hero-big">{dayStats.sets}</div><div className="hero-label">세트</div></div>
-              <div><div className="hero-big">{volU >= 1000 ? (volU / 1000).toFixed(1) : Math.round(volU)}<small>{volU >= 1000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><div className="hero-label">볼륨</div></div>
-              <div><div className="hero-big">{dayStats.prs}</div><div className="hero-label">PR</div></div>
-            </div>
-          </div>
-          {/* 종목 목록 (누르면 그 기록 열기) */}
-          {daySessions.map((s) => (
-            <div key={s.id} className="list">
-              {daySessions.length > 1 && <button className="list-item" onClick={() => setEditing(s)}><span className="grow list-title">{s.routineName}</span><ChevronRight size={18} className="chev" /></button>}
-              {s.entries.filter((e) => workingSets(e).length).map((e) => {
-                const ex = map.get(e.exerciseId);
-                const u = unitFor(ex, settings);
-                const ws2 = workingSets(e);
-                const best = Math.max(0, ...ws2.map((x) => e1rmOf(x) ?? 0));
-                const before = bestBefore(sessions, e.exerciseId, s.startedAt, s.id);
-                const sameW = ws2.every((x) => x.weight === ws2[0].weight);
-                const summary = ex?.metric === 'hold' ? ws2.map((x) => `${x.seconds ?? 0}초`).join(' · ')
-                  : sameW && ws2[0].weight ? `${fmtU(ws2[0].weight, u)} × ${ws2.map((x) => x.reps ?? '').join(' · ')}`
-                  : ws2.map((x) => (x.weight ? `${fmtU(x.weight, u)}×${x.reps ?? ''}` : `${x.reps ?? ''}`)).join(' · ');
-                return (
-                  <button key={e.uid} className="list-item" onClick={() => setEditing(s)}>
-                    <div className="grow">
-                      <div className="list-title">{ex?.name ?? e.exerciseId} {best > before && before > 0 && <span className="pr-badge">PR</span>}</div>
-                      <div className="list-sub ellipsis">{summary}</div>
-                    </div>
-                    <span className="small muted tnum">{best > 0 ? `1RM ${Math.round(numU(best, u))}` : ''}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </>
-      ) : (
-        <p className="small muted" style={{ margin: '8px 4px 12px' }}>{sel === today ? '아직 오늘 기록이 없어요. 저장해 둔 루틴을 고르면 종목이 미리 채워져요.' : '이 날은 기록이 없어요.'}</p>
-      )}
+      {/* 그날 요약: 운동 + 먹은 칼로리 */}
+      <div className="hero">
+        <div className="hero-label">{daySessions.length ? [...new Set(daySessions.map((x) => x.routineName))].join(' · ') : '운동 기록 없음'}</div>
+        <div className="hero-stats">
+          <div><div className="hero-big">{dayStats.sets}</div><div className="hero-label">세트</div></div>
+          <div><div className="hero-big">{volU >= 1000 ? (volU / 1000).toFixed(1) : Math.round(volU)}<small>{volU >= 1000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><div className="hero-label">볼륨</div></div>
+          <button style={{ textAlign: 'left' }} onClick={goDiet}><div className="hero-big">{kcal.toLocaleString()}<small>kcal</small></div><div className="hero-label">먹은 칼로리{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</div></button>
+        </div>
+      </div>
+
+      {daySessions.map((x) => (
+        <div key={x.id} className="list">
+          {daySessions.length > 1 && <button className="list-item" onClick={() => setEditing(x)}><span className="grow list-title">{x.routineName}</span><ChevronRight size={18} className="chev" /></button>}
+          {x.entries.filter((e) => workingSets(e).length).map((e) => {
+            const ex = map.get(e.exerciseId);
+            const u = unitFor(ex, settings);
+            const ws2 = workingSets(e);
+            const sameW = ws2.every((y) => y.weight === ws2[0].weight);
+            const summary = ex?.metric === 'hold' ? ws2.map((y) => `${y.seconds ?? 0}초`).join(' · ')
+              : sameW && ws2[0].weight ? `${fmtU(ws2[0].weight, u)}${u} × ${ws2.map((y) => y.reps ?? '').join(' · ')}`
+              : ws2.map((y) => (y.weight ? `${fmtU(y.weight, u)}×${y.reps ?? ''}` : `${y.reps ?? ''}`)).join(' · ');
+            return (
+              <button key={e.uid} className="list-item" onClick={() => setEditing(x)}>
+                <span className="grow list-title ellipsis">{ex?.name ?? e.exerciseId}</span>
+                <span className="small muted tnum">{summary}</span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
       <button className="btn primary block lg" disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록하기'}</button>
 
-      {/* 체중 · 식단 */}
       <div className="list mt">
         <BodyweightRow day={sel} />
-        <DietRow day={sel} onOpen={goDiet} />
       </div>
 
       {thisWeek.length > 0 && (
         <>
-          <div className="section-label row-between"><span>이번 주 근육별 세트</span><button className="link" onClick={() => goAnalysis('week')}>분석<ChevronRight size={16} /></button></div>
+          <div className="section-label">이번 주 근육별 세트</div>
           <section className="card"><VolumeBars weekly={weekly} prev={lastWeek} prevLabel="지난주 같은 시점" /></section>
         </>
-      )}
-      {sessions.length > 0 && (
-        <div className="list">
-          <button className="list-item" onClick={() => goAnalysis('next')}>
-            <div className="grow"><div className="list-title">다음 목표</div><div className="list-sub">루틴별 · 종목별로 다음에 들 무게와 횟수</div></div>
-            <ChevronRight size={18} className="chev" />
-          </button>
-        </div>
       )}
 
       {choosing && (
@@ -250,24 +223,5 @@ function BodyweightRow({ day }: { day: number }) {
           aria-label={label + ' kg'} />
         {dirty && <button className="btn primary sm" disabled={!valid} onClick={save}>저장</button>}
     </div>
-  );
-}
-
-/** 그날 식단 한 줄: 먹은 칼로리 / 목표 + 막대. 누르면 식단 탭 */
-function DietRow({ day, onOpen }: { day: number; onOpen: () => void }) {
-  const key = dateKey(day);
-  const meals = useLiveQuery(() => db.meals.where('date').equals(key).toArray(), [key], []);
-  const target = useDailyTargets();
-  const kcal = Math.round(meals.reduce((a, m) => a + m.items.reduce((b, it) => b + (it.kcal || 0), 0), 0));
-  const protein = Math.round(meals.reduce((a, m) => a + m.items.reduce((b, it) => b + (it.protein || 0), 0), 0));
-  return (
-    <button className="list-item" onClick={onOpen}>
-      <div className="grow">
-        <div className="row-between"><span className="list-title">식단</span><span className="small tnum"><b>{kcal.toLocaleString()}</b>{target.kcal ? <span className="muted"> / {target.kcal.toLocaleString()}kcal</span> : 'kcal'}</span></div>
-        {target.kcal ? <div className="thin-bar"><span style={{ width: `${Math.min(100, (kcal / target.kcal) * 100)}%` }} /></div> : null}
-        <div className="list-sub">{meals.length ? `${meals.length}끼 · 단백질 ${protein}g${target.protein ? ` / ${target.protein}g` : ''}` : '아직 기록이 없어요'}</div>
-      </div>
-      <ChevronRight size={18} className="chev" />
-    </button>
   );
 }

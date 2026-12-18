@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Loader2, Sparkles } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { db, useBodyweight, useSettings } from '../db';
 import { askGemini } from '../lib/ai';
@@ -79,10 +79,7 @@ export function CoachView({ sessions }: { sessions: Session[] }) {
   return (
     <>
       <section className="card">
-        <div className="row" style={{ gap: 10, marginBottom: 10 }}>
-          <span className="icon-tile"><Sparkles size={18} /></span>
-          <div className="small text-2">최근 4주 기록·루틴·식단을 보고 답해요</div>
-        </div>
+        <p className="small muted" style={{ marginBottom: 10 }}>최근 4주 기록·루틴·식단을 보고 답해요</p>
         <div className="row wrap" style={{ gap: 6, marginBottom: 10 }}>
           {QUICK.map((x) => <button key={x} className="chip" disabled={busy} onClick={() => ask(x)}>{x}</button>)}
         </div>
