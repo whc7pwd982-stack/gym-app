@@ -45,7 +45,7 @@ export function CoachChat({ quick, height = 420 }: { quick: string[]; height?: n
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(q); }}>
         <textarea rows={1} value={q} placeholder="코치에게 물어보기" onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(q); } }} />
-        <button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기"><ArrowUp size={18} /></button>
+        <div className="chat-input-row"><button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기"><ArrowUp size={18} /></button></div>
       </form>
     </section>
   );
