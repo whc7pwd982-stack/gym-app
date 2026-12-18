@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronDown, ChevronUp, Copy, Plus, Target, Trash2, TrendingUp, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, ChevronDown, ChevronUp, Copy, Layers, Plus, Target, Trash2, TrendingUp, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { db, saveSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
 import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
-import { diffWithRoutine, move, writeBackWith } from '../lib/routines';
-import { cleanGroups, supersetInfo, type SsInfo } from '../lib/superset';
+import { diffWithRoutine, move, uid, writeBackWith } from '../lib/routines';
+import { cleanGroups, groupItems, supersetInfo, ungroup, type SsInfo } from '../lib/superset';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
@@ -28,6 +28,25 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
   const [info, setInfo] = useState<Exercise | null>(null);
 
   const update = (next: Session) => { setS(next); setDirty(true); };
+
+  // 루틴에서 슈퍼세트로 묶기 전에 저장한 기록이면, 열 때 루틴의 묶음을 가져온다 (값은 그대로, 묶음 표시만)
+  useEffect(() => {
+    if (initial.routineId == null || initial.entries.some((e) => e.group)) return;
+    db.routines.get(initial.routineId).then((r) => {
+      const byEx = new Map((r?.items ?? []).filter((it) => it.group).map((it) => [it.exerciseId, it.group!]));
+      if (!byEx.size) return;
+      setS((cur) => (cur.entries.some((e) => e.group) ? cur : { ...cur, entries: cleanGroups(cur.entries.map((e) => (byEx.has(e.exerciseId) ? { ...e, group: byEx.get(e.exerciseId) } : e))) }));
+    });
+  }, [initial]);
+
+  // 슈퍼세트 묶기: 고르는 중이면 고른 종목 uid 모음
+  const [ssPick, setSsPick] = useState<Set<string> | null>(null);
+  const doGroup = () => {
+    if (!ssPick || ssPick.size < 2) return;
+    update({ ...s, entries: groupItems(s.entries, ssPick, uid()) });
+    setSsPick(null);
+    toast('슈퍼세트로 묶었어요');
+  };
   const patchEntry = (uid: string, fn: (e: SessionEntry) => SessionEntry) => update({ ...s, entries: s.entries.map((e) => (e.uid === uid ? fn(e) : e)) });
   const st = sessionStats(s, map, settings.smithBarKg);
 
@@ -67,17 +86,45 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
       right={<button className="icon-btn danger" onClick={remove} aria-label="기록 삭제"><Trash2 size={20} /></button>}
       footer={<div className="row"><div className="grow small text-2"><b className="tnum">{st.sets}</b>세트 · <b className="tnum">{fmtU(st.volume, settings.unit)}</b>{settings.unit}</div><button className="btn primary" style={{ minWidth: 120 }} disabled={!dirty} onClick={save}>저장</button></div>}>
       {s.entries.length === 0 && <Empty title="종목을 추가해 보세요" sub="루틴에 없는 종목도 자유롭게 넣을 수 있어요" />}
-      {s.entries.map((en, idx) => {
-        const ex = map.get(en.exerciseId);
-        if (!ex) return null;
-        const g = ssInfo[idx];
+      {s.entries.length >= 2 && (
+        ssPick ? (
+          <div className="ss-bar">
+            <span className="grow small"><b>{ssPick.size}개</b> 골랐어요 · 묶을 종목을 2개 이상 고르세요</span>
+            <button className="btn sm" onClick={() => setSsPick(null)}>취소</button>
+            <button className="btn primary sm" disabled={ssPick.size < 2} onClick={doGroup}>묶기</button>
+          </div>
+        ) : (
+          <button className="btn ghost sm" style={{ marginBottom: 8 }} onClick={() => setSsPick(new Set())}><Layers size={16} />슈퍼세트 묶기</button>
+        )
+      )}
+      {runs(s.entries, ssInfo).map((run) => {
+        const cards = run.map((idx) => {
+          const en = s.entries[idx];
+          const ex = map.get(en.exerciseId);
+          if (!ex) return null;
+          const picked = !!ssPick?.has(en.uid);
+          return (
+            <EntryCard key={en.uid} ex={ex} en={en} session={s} all={all} goal={settings.goal} ss={ssInfo[idx]}
+              first={idx === 0} last={idx === s.entries.length - 1}
+              pick={ssPick ? { on: picked, toggle: () => { const n = new Set(ssPick); if (picked) n.delete(en.uid); else n.add(en.uid); setSsPick(n); } } : null}
+              onInfo={() => setInfo(ex)}
+              onMove={(d) => update({ ...s, entries: cleanGroups(move(s.entries, idx, idx + d)) })}
+              onRemove={() => confirm(`${ex.name}을(를) 이 기록에서 뺄까요?`) && update({ ...s, entries: cleanGroups(s.entries.filter((x) => x.uid !== en.uid)) })}
+              onChange={(fn) => patchEntry(en.uid, fn)} />
+          );
+        });
+        const g = ssInfo[run[0]];
+        if (!g) return cards[0];
+        // 슈퍼세트 묶음: 한 박스로 감싸고 제목·풀기
         return (
-          <EntryCard key={en.uid} ex={ex} en={en} session={s} all={all} goal={settings.goal} ss={g}
-            first={idx === 0} last={idx === s.entries.length - 1}
-            onInfo={() => setInfo(ex)}
-            onMove={(d) => update({ ...s, entries: cleanGroups(move(s.entries, idx, idx + d)) })}
-            onRemove={() => confirm(`${ex.name}을(를) 이 기록에서 뺄까요?`) && update({ ...s, entries: cleanGroups(s.entries.filter((x) => x.uid !== en.uid)) })}
-            onChange={(fn) => patchEntry(en.uid, fn)} />
+          <div key={`ss-${s.entries[run[0]].uid}`} className="ss-box">
+            <div className="ss-box-head">
+              <span><Layers size={15} /> 슈퍼세트 {g.letter} · {g.size}종목</span>
+              <button className="ss-undo" onClick={() => update({ ...s, entries: ungroup(s.entries, s.entries[run[0]].group!) })}>풀기</button>
+            </div>
+            <p className="ss-box-tip">{run.map((i) => ssInfo[i]!.label).join(' → ')} 순서로 1세트씩 쉬지 않고 번갈아 하고, 한 바퀴 돈 뒤 쉬어요.</p>
+            {cards}
+          </div>
         );
       })}
       <button className="btn soft block lg" onClick={() => setPicking(true)}><Plus size={20} />종목 추가</button>
@@ -108,8 +155,19 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
   );
 }
 
-function EntryCard({ ex, en, session, all, first, last, ss, onInfo, onMove, onRemove, onChange }: {
+/** 연달아 붙은 슈퍼세트 묶음은 하나로, 나머지는 하나씩 — 인덱스 묶음 목록 */
+function runs(entries: SessionEntry[], info: (SsInfo | null)[]) {
+  const out: number[][] = [];
+  for (let i = 0; i < entries.length; i++) {
+    if (info[i] && !info[i]!.first) out[out.length - 1].push(i);
+    else out.push([i]);
+  }
+  return out;
+}
+
+function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove, onRemove, onChange }: {
   ex: Exercise; en: SessionEntry; session: Session; all: Session[]; goal: string; first: boolean; last: boolean; ss: SsInfo | null;
+  pick: { on: boolean; toggle: () => void } | null;
   onInfo: () => void; onMove: (d: number) => void; onRemove: () => void; onChange: (fn: (e: SessionEntry) => SessionEntry) => void;
 }) {
   const prev = useMemo(() => lastEntryFor(all, ex.id, session.startedAt, session.id), [all, ex.id, session.startedAt, session.id]);
@@ -163,10 +221,10 @@ function EntryCard({ ex, en, session, all, first, last, ss, onInfo, onMove, onRe
   let n = 0;
   const grid = `set-grid ${!hasW ? 'no-w' : ''} ${!hasRir ? 'no-rir' : ''}`;
   return (
-    <section className={`ex-card ${ss ? 'ss' : ''} ${ss && !ss.last ? 'ss-cont' : ''}`}>
-      {ss?.first && <div className="ss-head" style={{ padding: '12px 16px 0' }}><span>슈퍼세트 {ss.letter} · 쉬지 않고 번갈아 하고, 한 바퀴 돈 뒤 휴식</span></div>}
+    <section className={`ex-card ${ss ? 'ss' : ''}`}>
       <div className="ex-head">
         <div className="grow">
+          {pick && <button className={`ss-check ${pick.on ? 'on' : ''}`} onClick={pick.toggle} aria-label="슈퍼세트로 고르기">{pick.on && <Check size={15} />}</button>}
           {ss && <span className="ss-badge">{ss.label}</span>}<button className="ex-name" onClick={onInfo}>{ex.name}</button> <StretchBadge e={ex} />
           <div className="ex-meta">{prevSummary ? `지난번 ${fmtDate(prev!.session.startedAt, { month: 'numeric', day: 'numeric' })} · ${prevSummary}` : '첫 기록이에요'}</div>
         </div>

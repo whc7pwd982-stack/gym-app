@@ -411,3 +411,11 @@ select.cell { font-size: 15px; }
 .goal-sum-nums { display: block; font-size: 15px; margin-top: 2px; }
 .meal-add { display: flex; gap: 8px; margin: 14px 0 4px; }
 .jobs-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); white-space: nowrap; }
+.ss-box { border: 2px solid var(--accent); border-radius: calc(var(--radius) + 4px); padding: 10px 8px 2px; margin-bottom: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
+.ss-box-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 14px; font-weight: 750; color: var(--accent); }
+.ss-box-head span { display: inline-flex; align-items: center; gap: 5px; }
+.ss-box-tip { font-size: 12.5px; color: var(--text-2); margin: 4px 6px 10px; }
+.ss-box .ex-card { margin-bottom: 8px; }
+.ss-box .ex-card.ss { box-shadow: var(--shadow-sm); }
+.ss-check { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line); background: var(--surface); color: var(--accent-text); margin-right: 8px; vertical-align: -5px; }
+.ss-check.on { background: var(--accent); border-color: var(--accent); }
