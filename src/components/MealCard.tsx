@@ -94,8 +94,11 @@ export function MealCard({ day }: { day: number }) {
     <>
       {/* 남은 칼로리가 주인공 */}
       <div className="hero">
-        <div className="hero-label">{target.kcal ? (kcal > target.kcal ? '목표보다 더 먹었어요' : '남은 칼로리') : '먹은 칼로리'}</div>
-        <div className="hero-big">{(target.kcal ? Math.abs(target.kcal - kcal) : kcal).toLocaleString()}<small> kcal</small></div>
+        {/* 먹은 칼로리 · 남은(넘친) 칼로리 나란히 */}
+        <div className="hero-stats" style={{ marginTop: 0 }}>
+          <div><div className="hero-label">먹은 칼로리</div><div className="hero-big">{kcal.toLocaleString()}<small> kcal</small></div></div>
+          {target.kcal ? <div><div className="hero-label">{kcal > target.kcal ? '목표보다 더' : '남은 칼로리'}</div><div className="hero-big">{Math.abs(target.kcal - kcal).toLocaleString()}<small> kcal</small></div></div> : null}
+        </div>
         {target.kcal ? <div className="hero-track"><span style={{ width: `${Math.min(100, (kcal / target.kcal) * 100)}%` }} /></div> : null}
         <div className="hero-row">
           <span>단백질 <b>{protein}</b>{target.protein ? ` / ${target.protein}` : ''}g</span>
