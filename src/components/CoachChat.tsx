@@ -20,6 +20,30 @@ export function CoachChat({ quick }: { quick: string[] }) {
   const fit = () => { const el = ta.current; if (!el) return; el.style.height = '22px'; el.style.height = `${Math.min(el.scrollHeight, 120)}px`; };
   useEffect(fit, [q]);
 
+  // 키보드가 열리면(아이폰) 화면 전체가 밀려 올라가지 않게, 대화 화면을 '보이는 영역'에 딱 맞춰 고정한다.
+  // 입력창은 키보드 바로 위, 탭 바는 숨김. 닫히면 원래 배치로.
+  const [kb, setKb] = useState<{ top: number; height: number } | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const on = () => {
+      const open = document.activeElement === ta.current && window.innerHeight - vv.height > 120;
+      setKb(open ? { top: vv.offsetTop, height: vv.height } : null);
+    };
+    vv.addEventListener('resize', on);
+    vv.addEventListener('scroll', on);
+    const el = ta.current;
+    el?.addEventListener('focus', on);
+    el?.addEventListener('blur', on);
+    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); el?.removeEventListener('focus', on); el?.removeEventListener('blur', on); };
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle('kb-open', !!kb);
+    return () => document.body.classList.remove('kb-open');
+  }, [kb]);
+  const open = !!kb;
+
   // 새 메시지가 오면 페이지 맨 아래로(처음 열 때는 바로, 그 뒤엔 부드럽게)
   useEffect(() => {
     // 탭 전환 때 App이 맨 위로 올리므로 한 프레임 뒤에 내린다
@@ -28,6 +52,8 @@ export function CoachChat({ quick }: { quick: string[] }) {
     const id = requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
     return () => cancelAnimationFrame(id);
   }, [msgs.length, busy]);
+  // 키보드 모드에선 대화 칸 안에서 맨 아래로
+  useEffect(() => { const el = body.current; if (open && el) el.scrollTop = el.scrollHeight; }, [open, msgs.length, busy, kb?.height]);
 
   const send = (text: string) => {
     if (!text.trim() || busy) return;
@@ -36,12 +62,13 @@ export function CoachChat({ quick }: { quick: string[] }) {
   };
 
   return (
-    <div className="chat-page">
-      <div className="row-between" style={{ marginBottom: 14 }}>
-        <span className="tiny muted">{msgs.length > 0 ? '운동·식단·체중 기록을 보고 답해요' : ''}</span>
-        {msgs.length > 0 && <button className="link" onClick={() => confirm('대화를 지우고 새로 시작할까요?') && clearChat()}>새 대화</button>}
+    <div className={`chat-page${open ? ' kb' : ''}`} style={kb ? { top: kb.top, height: kb.height } : undefined}>
+      <div className="row-between chat-top">
+        {open ? <span className="bold">AI 코치</span> : <span className="tiny muted">{msgs.length > 0 ? '운동·식단·체중 기록을 보고 답해요' : ''}</span>}
+        {open && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => ta.current?.blur()}>완료</button>}
+        {!open && msgs.length > 0 && <button className="link" onClick={() => confirm('대화를 지우고 새로 시작할까요?') && clearChat()}>새 대화</button>}
       </div>
-      <div className="chat-body">
+      <div className="chat-body" ref={body}>
         {msgs.length === 0 && !busy && (
           <div className="chat-empty">
             <div className="chat-empty-head"><Logo /><span className="chat-empty-title">{greeting()}</span></div>
