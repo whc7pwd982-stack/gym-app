@@ -18,8 +18,11 @@ export function useDietPlan() {
   const bw = useBodyweight();
   const recent = useLiveQuery(() => db.sessions.where('startedAt').above(Date.now() - 28 * 86400000).toArray(), [], []);
   const weights = useLiveQuery(() => db.bodyweights.orderBy('date').toArray(), [], []);
+  const first = useLiveQuery(() => db.sessions.orderBy('startedAt').first(), []);
   const loggedDays = new Set(recent.map((x) => new Date(x.startedAt).toDateString())).size;
-  const days = loggedDays ? Math.max(1, Math.round(loggedDays / 4)) : 3;
+  // 앱을 쓴 기간(첫 운동 기록부터, 최소 1주 · 최대 4주)으로 나눠 주당 횟수를 구한다 — 막 시작한 사람이 적게 잡히지 않게
+  const weeks = first ? Math.min(4, Math.max(1, (Date.now() - first.startedAt) / (7 * 86400000))) : 4;
+  const days = loggedDays ? Math.max(1, Math.round(loggedDays / weeks)) : 3;
   const base = bmr(s, bw);
   const maintenance = base ? Math.round(base * activityFactor(days)) : null;
   const age = ageOf(s);
@@ -35,7 +38,7 @@ export function useDietPlan() {
   const target = { kcal: tk, protein: tp, carbs, fat };
   const range = weeklyRateTarget(s.phase, s.level);
   const actual = weeklyRate(weights);
-  return { s, bw, age, days, loggedDays, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
+  return { s, bw, age, days, weeks, loggedDays, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
 }
 
 /** 하루 목표 칼로리·단백질 (직접 정한 값 우선) */

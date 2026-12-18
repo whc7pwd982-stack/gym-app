@@ -155,7 +155,7 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
         {p.target.kcal != null && p.target.protein != null && p.target.carbs != null && p.target.fat != null && (
           <p className="tiny muted" style={{ marginTop: 6 }}>단백질·탄수 4kcal, 지방 9kcal로 합치면 {Math.round(p.target.protein * 4 + p.target.carbs * 4 + p.target.fat * 9).toLocaleString()}kcal · 숫자를 눌러 바꿀 수 있어요</p>
         )}
-        {p.maintenance && <div className="kv"><span className="muted">유지 칼로리 ({p.loggedDays ? `최근 4주 · 주 ${p.days}회` : '주 3회 가정'})</span><b>{p.maintenance.toLocaleString()}kcal</b></div>}
+        {p.maintenance && <div className="kv"><span className="muted">유지 칼로리 ({p.loggedDays ? `${p.weeks >= 4 ? '최근 4주' : `최근 ${Math.max(1, Math.round(p.weeks))}주`} · 주 ${p.days}회` : '주 3회 가정'})</span><b>{p.maintenance.toLocaleString()}kcal</b></div>}
         {p.perKg && <div className="kv"><span className="muted">단백질 기준</span><b>체중 × {p.perKg}g</b></div>}
         {p.range && <div className="kv"><span className="muted">권장 체중 변화</span><b>주 {fmtPct(p.range[0])} ~ {fmtPct(p.range[1])}</b></div>}
         <div className="kv"><span className="muted">최근 내 체중 변화</span><b>{p.actual != null ? `주 ${fmtPct(p.actual)}` : '체중을 2주 이상 기록하면 보여요'}</b></div>

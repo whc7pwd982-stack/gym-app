@@ -13,12 +13,15 @@ export function bmr(s: Settings, kg: number | null) {
   return 10 * kg + 6.25 * s.heightCm - 5 * age + (s.sex === 'male' ? 5 : -161);
 }
 
-/** 주당 운동 횟수 → 활동계수 (일반적인 Harris-Benedict 계열 계수) */
+/**
+ * 주당 운동 횟수 → 활동계수 (일반적으로 쓰는 표준 계수. 운동 외 생활은 앉아서 지내는 것을 기준)
+ * 0–1회 1.2 · 2–3회 1.375 · 4–5회 1.55 · 6회 이상 1.725
+ */
 export function activityFactor(daysPerWeek: number) {
-  if (daysPerWeek <= 1) return 1.375;
-  if (daysPerWeek <= 3) return 1.45;
+  if (daysPerWeek <= 1) return 1.2;
+  if (daysPerWeek <= 3) return 1.375;
   if (daysPerWeek <= 5) return 1.55;
-  return 1.7;
+  return 1.725;
 }
 
 export const PHASE_INFO: Record<Phase, { ko: string; sub: string; why: string }> = {
