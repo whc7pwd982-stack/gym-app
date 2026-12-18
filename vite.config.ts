@@ -9,7 +9,7 @@ export default defineConfig(({ command }) => ({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icon-v2.svg', 'apple-touch-icon-v2.png'],
+      includeAssets: ['favicon.ico', 'icon-v3.svg', 'apple-touch-icon-v3.png'],
       manifest: {
         name: 'nextrep',
         short_name: 'nextrep',
@@ -18,13 +18,13 @@ export default defineConfig(({ command }) => ({
         display: 'standalone',
         start_url: './',
         scope: './',
-        theme_color: '#1B1F3B',
-        background_color: '#1B1F3B',
+        theme_color: '#14172e',
+        background_color: '#14172e',
         icons: [
-          { src: 'icon-v2-64.png', sizes: '64x64', type: 'image/png' },
-          { src: 'icon-v2-192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'icon-v2-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-v2-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-v3-64.png', sizes: '64x64', type: 'image/png' },
+          { src: 'icon-v3-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-v3-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-v3-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
       workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,json}'] },

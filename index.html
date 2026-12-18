@@ -9,22 +9,22 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="nextrep" />
-    <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon-v2.svg" />
-    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon-v2.png" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%icon-v3.svg" />
+    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon-v3.png" />
     <title>nextrep</title>
     <style>
-      /* 시작 화면: 로고가 그려지고 → 화살표가 튀어나오고 → 글자가 올라온 뒤 사라진다 */
-      #splash { position: fixed; inset: 0; z-index: 9999; background: #1B1F3B; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; transition: opacity .38s ease, transform .38s ease; }
-      #splash.out { opacity: 0; transform: scale(1.06); pointer-events: none; }
-      #splash svg { width: 96px; height: 96px; overflow: visible; }
-      #splash .stem { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sp-draw .7s cubic-bezier(.65,0,.35,1) .15s forwards; }
-      #splash .tip { opacity: 0; transform-origin: 80px 37px; transform: scale(.4) translate(-8px, 8px); animation: sp-pop .38s cubic-bezier(.34,1.56,.64,1) .78s forwards; }
-      #splash .glow { opacity: 0; animation: sp-glow .9s ease-out .9s forwards; }
-      #splash .word { font: 800 26px/1 -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif; letter-spacing: -.02em; color: #fff; opacity: 0; transform: translateY(10px); animation: sp-up .5s cubic-bezier(.2,.8,.2,1) .95s forwards; }
-      #splash .word b { color: #7DF9FF; font-weight: 800; }
-      @keyframes sp-draw { to { stroke-dashoffset: 0; } }
-      @keyframes sp-pop { to { opacity: 1; transform: none; } }
-      @keyframes sp-glow { 0% { opacity: .55; r: 6; } 100% { opacity: 0; r: 34; } }
+      /* 시작 화면: 계단 N이 왼쪽부터 한 칸씩 올라오고 → 글자가 떠오른 뒤 사라진다 */
+      #splash { position: fixed; inset: 0; z-index: 9999; background: #14172e; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; transition: opacity .38s ease, transform .38s ease; }
+      #splash.out { opacity: 0; transform: scale(1.04); pointer-events: none; }
+      #splash svg { width: 104px; height: 104px; overflow: visible; }
+      #splash rect { opacity: 0; transform: translateY(14px); animation: sp-up .46s cubic-bezier(.2,.8,.2,1) forwards; }
+      #splash rect:nth-child(1) { animation-delay: .12s; }
+      #splash rect:nth-child(2) { animation-delay: .24s; }
+      #splash rect:nth-child(3) { animation-delay: .36s; }
+      #splash rect:nth-child(4) { animation-delay: .48s; }
+      #splash rect:nth-child(5) { animation-delay: .60s; }
+      #splash .word { font: 700 24px/1 -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", sans-serif; letter-spacing: -.02em; color: #fff; opacity: 0; transform: translateY(8px); animation: sp-up .5s cubic-bezier(.2,.8,.2,1) .86s forwards; }
+      #splash .word span { color: #8a8b97; }
       @keyframes sp-up { to { opacity: 1; transform: none; } }
       @media (prefers-reduced-motion: reduce) { #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } }
     </style>
@@ -32,11 +32,13 @@
   <body>
     <div id="splash" aria-hidden="true">
       <svg viewBox="0 0 120 120">
-        <circle class="glow" cx="80" cy="37" r="6" fill="none" stroke="#7DF9FF" stroke-width="2" />
-        <path class="stem" pathLength="1" d="M36 90V62c0-11.6 8.4-20 19.5-20 8.2 0 14.6 4.6 17.6 11.4L86 31" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
-        <path class="tip" d="M72 30h15v15" fill="none" stroke="#7DF9FF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" />
+        <rect x="31" y="30" width="15" height="60" fill="#666877" />
+        <rect x="45" y="30" width="11" height="23" fill="#8a8b97" />
+        <rect x="55" y="48.5" width="10" height="23" fill="#b9b9c0" />
+        <rect x="64" y="67" width="11" height="23" fill="#dcdce0" />
+        <rect x="74" y="30" width="15" height="60" fill="#ffffff" />
       </svg>
-      <div class="word">next<b>rep</b></div>
+      <div class="word"><span>next</span>rep</div>
     </div>
     <script>
       (function () {
