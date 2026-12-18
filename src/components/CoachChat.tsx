@@ -24,20 +24,27 @@ export function CoachChat({ quick }: { quick: string[] }) {
   // 입력창은 키보드 바로 위, 탭 바는 숨김. 닫히면 원래 배치로.
   const [kb, setKb] = useState<{ top: number; height: number } | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   useEffect(() => {
     const vv = window.visualViewport;
-    if (!vv) return;
-    const on = () => {
-      const open = document.activeElement === ta.current && window.innerHeight - vv.height > 120;
-      setKb(open ? { top: vv.offsetTop, height: vv.height } : null);
-    };
-    vv.addEventListener('resize', on);
-    vv.addEventListener('scroll', on);
     const el = ta.current;
-    el?.addEventListener('focus', on);
-    el?.addEventListener('blur', on);
-    return () => { vv.removeEventListener('resize', on); vv.removeEventListener('scroll', on); el?.removeEventListener('focus', on); el?.removeEventListener('blur', on); };
-  }, []);
+    if (!vv || !el || !touch) return;
+    let lockY = 0, until = 0, raf = 0;
+    // 입력창을 누르는 순간부터 대화 화면 모드. 높이는 키보드가 올라오는 만큼 줄어든다
+    const sync = () => setKb(document.activeElement === el ? { top: vv.offsetTop, height: vv.height } : null);
+    // 아이폰이 억지로 문서를 스크롤하면 바로 원래 위치로 되돌린다(키보드 올라오는 0.6초 동안)
+    const hold = () => { if (window.scrollY !== lockY) window.scrollTo(0, lockY); if (performance.now() < until) raf = requestAnimationFrame(hold); };
+    const onFocus = () => { lockY = window.scrollY; until = performance.now() + 600; cancelAnimationFrame(raf); hold(); sync(); };
+    const onBlur = () => { cancelAnimationFrame(raf); setKb(null); };
+    // 탭할 때 기본 동작(스크롤하며 포커스) 대신 스크롤 없이 포커스
+    const onTouchEnd = (e: TouchEvent) => { if (document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }); } };
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    el.addEventListener('focus', onFocus);
+    el.addEventListener('blur', onBlur);
+    el.addEventListener('touchend', onTouchEnd, { passive: false });
+    return () => { cancelAnimationFrame(raf); vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focus', onFocus); el.removeEventListener('blur', onBlur); el.removeEventListener('touchend', onTouchEnd); };
+  }, [touch]);
   useEffect(() => {
     document.body.classList.toggle('kb-open', !!kb);
     return () => document.body.classList.remove('kb-open');
