@@ -15,6 +15,10 @@ export function CoachChat({ quick }: { quick: string[] }) {
   const busy = useJobs('coach').length > 0;
   const [q, setQ] = useState('');
   const first = useRef(true);
+  const ta = useRef<HTMLTextAreaElement>(null);
+  // 한 줄로 시작해서 글이 길어지면 늘어나게(최대 5줄쯤)
+  const fit = () => { const el = ta.current; if (!el) return; el.style.height = '22px'; el.style.height = `${Math.min(el.scrollHeight, 120)}px`; };
+  useEffect(fit, [q]);
 
   // 새 메시지가 오면 페이지 맨 아래로(처음 열 때는 바로, 그 뒤엔 부드럽게)
   useEffect(() => {
@@ -55,7 +59,7 @@ export function CoachChat({ quick }: { quick: string[] }) {
             {quick.map((x) => <button key={x} className="chip" disabled={busy} onClick={() => send(x)}>{x}</button>)}
           </div>
           <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-            <textarea rows={1} value={q} placeholder="코치에게 물어보기" onChange={(e) => setQ(e.target.value)}
+            <textarea ref={ta} rows={1} value={q} placeholder="코치에게 물어보기" onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(q); } }} />
             <div className="chat-input-row"><button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기"><ArrowUp size={18} /></button></div>
           </form>
