@@ -1,6 +1,6 @@
 /* ───────── 디자인 토큰 ───────── */
 :root {
-  /* nextrep 디자인 규칙: 네이비(글자·주요 버튼) · 시안(올라간 것만) · 바탕 회색 · 흰색. 그림자 없음, 모서리 하나 */
+  /* nextrep 디자인 규칙: 네이비 · 흰색 · 회색만. 강조는 네이비 칸 안의 흰색. 그림자 없음, 모서리 하나 */
   --bg: #f5f6f8;
   --surface: #ffffff;
   --surface-2: #f3f4f7;
@@ -14,8 +14,8 @@
   --accent-press: #252a4d;
   --accent-soft: #ebedf5;
   --accent-text: #ffffff;
-  --lift: #7df9ff;
-  --lift-ink: #0b3b40;
+  --lift: #ffffff;
+  --lift-ink: #14172e;
   --hero-bg: #14172e;
   --hero-line: #14172e;
   --hero-text: #ffffff;
@@ -41,17 +41,17 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #0b0d1a; --surface: #12142a; --surface-2: #171a33; --surface-3: #1f2340; --text: #f2f3f8; --text-2: #c3c7dc; --muted: #6f7598;
-    --line: #1f2340; --line-strong: #2c3150; --accent: #7df9ff; --accent-press: #5ee6ee; --accent-soft: #15263a; --accent-text: #0b0d1a;
-    --lift: #7df9ff; --lift-ink: #0b0d1a; --hero-bg: #171a33; --hero-line: #262a45; --hero-text: #f2f3f8; --hero-muted: #8187aa;
-    --success: #2fcf8a; --success-soft: #11291e; --warning: #ffad33; --warning-soft: #33250d; --danger: #ff6369; --danger-soft: #3a1617; --gold: #7df9ff;
+    --line: #1f2340; --line-strong: #2c3150; --accent: #f2f3f8; --accent-press: #d7d9e6; --accent-soft: #1f2340; --accent-text: #0b0d1a;
+    --lift: #ffffff; --lift-ink: #0b0d1a; --hero-bg: #171a33; --hero-line: #262a45; --hero-text: #f2f3f8; --hero-muted: #8187aa;
+    --success: #2fcf8a; --success-soft: #11291e; --warning: #ffad33; --warning-soft: #33250d; --danger: #ff6369; --danger-soft: #3a1617; --gold: #f2f3f8;
     --shadow-sm: none; --shadow-lg: 0 12px 40px rgba(0, 0, 0, .6);
   }
 }
 :root[data-theme='dark'] {
   --bg: #0b0d1a; --surface: #12142a; --surface-2: #171a33; --surface-3: #1f2340; --text: #f2f3f8; --text-2: #c3c7dc; --muted: #6f7598;
-  --line: #1f2340; --line-strong: #2c3150; --accent: #7df9ff; --accent-press: #5ee6ee; --accent-soft: #15263a; --accent-text: #0b0d1a;
-  --lift: #7df9ff; --lift-ink: #0b0d1a; --hero-bg: #171a33; --hero-line: #262a45; --hero-text: #f2f3f8; --hero-muted: #8187aa;
-  --success: #2fcf8a; --success-soft: #11291e; --warning: #ffad33; --warning-soft: #33250d; --danger: #ff6369; --danger-soft: #3a1617; --gold: #7df9ff;
+  --line: #1f2340; --line-strong: #2c3150; --accent: #f2f3f8; --accent-press: #d7d9e6; --accent-soft: #1f2340; --accent-text: #0b0d1a;
+  --lift: #ffffff; --lift-ink: #0b0d1a; --hero-bg: #171a33; --hero-line: #262a45; --hero-text: #f2f3f8; --hero-muted: #8187aa;
+  --success: #2fcf8a; --success-soft: #11291e; --warning: #ffad33; --warning-soft: #33250d; --danger: #ff6369; --danger-soft: #3a1617; --gold: #f2f3f8;
   --shadow-sm: none; --shadow-lg: 0 12px 40px rgba(0, 0, 0, .6);
 }
 
@@ -250,7 +250,7 @@ button.list-item:active { background: var(--surface-2); }
 select.cell { font-size: 15px; }
 .set-e1rm { font-size: 14px; font-weight: 600; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .set-e1rm.pr { color: var(--text); font-weight: 700; }
-.pr-badge { display: inline-block; background: var(--lift); color: var(--lift-ink); font-size: 10px; font-weight: 750; border-radius: 4px; padding: 1px 4px; margin-left: 3px; vertical-align: 2px; }
+.pr-badge { display: inline-block; background: var(--text); color: var(--bg); font-size: 10px; font-weight: 750; border-radius: 4px; padding: 1px 4px; margin-left: 3px; vertical-align: 2px; }
 .ex-foot { display: flex; gap: 8px; padding: 10px 12px 14px; }
 
 /* ───────── 볼륨 막대 ───────── */
@@ -420,3 +420,30 @@ select.cell { font-size: 15px; }
 .ss-box .ex-card.ss { box-shadow: var(--shadow-sm); }
 .ss-check { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line); background: var(--surface); color: var(--accent-text); margin-right: 8px; vertical-align: -5px; }
 .ss-check.on { background: var(--accent); border-color: var(--accent); }
+
+/* ───────── 새 구조 공통: 네이비 요약 칸 ───────── */
+.hero { background: var(--hero-bg); border: 1px solid var(--hero-line); color: var(--hero-text); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.hero-label { font-size: 12px; color: var(--hero-muted); }
+.hero-big { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.hero-big small { font-size: 15px; font-weight: 550; margin-left: 1px; }
+.hero-up { font-size: 12px; color: var(--lift); margin-top: 2px; }
+.hero-stats { display: flex; gap: 22px; margin-top: 6px; }
+.hero-row { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--hero-muted); margin-top: 8px; }
+.hero-row b { color: var(--hero-text); }
+.hero-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--hero-text) 14%, transparent); margin: 8px 0 2px; overflow: hidden; }
+.hero-track span { display: block; height: 100%; background: var(--lift); border-radius: 3px; }
+.thin-bar { height: 5px; border-radius: 3px; background: var(--surface-3); margin: 6px 0 2px; overflow: hidden; }
+.thin-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.day-nav { margin: 4px 0 14px; }
+.day.sel .day-num { border-radius: 10px; }
+.day.has .day-dot { background: var(--text); }
+.icon-btn.square-primary { background: var(--accent); color: var(--accent-text); width: 36px; height: 36px; border-radius: 10px; }
+.btn.outline { background: transparent; border: 1px solid var(--line-strong); color: var(--text); }
+.chip.dark { background: var(--text); color: var(--bg); }
+.center-link { display: flex; justify-content: center; margin: 14px auto 4px; color: var(--muted); font-size: 13.5px; }
+.meal-list { padding: 0 16px; }
+.meal-list .meal-row:first-child { border-top: none; }
+.meal-ph.dashed { background: none; border: 1.5px dashed var(--line-strong); }
+.utabs { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line-strong); margin: 6px 0 14px; }
+.utabs button { flex: none; padding: 8px 0 9px; font-size: 15px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.utabs button.on { color: var(--text); font-weight: 750; border-bottom-color: var(--text); }

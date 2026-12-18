@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Dumbbell, Layers, LayoutTemplate, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Layers, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { TEMPLATES } from '../data/templates';
 import { db, useSettings } from '../db';
@@ -9,10 +9,12 @@ import { isPairedDumbbell } from '../lib/equipment';
 import { fromU, numU, unitFor } from '../lib/units';
 import { applyTemplate, draftRoutine, makeItem, move, planOf, uid } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
-import type { Exercise, PlanSet, Routine, RoutineItem } from '../types';
-import { AnalysisView } from './AnalysisView';
+import type { Exercise, MuscleCode, PlanSet, Routine, RoutineItem } from '../types';
+import { MUSCLES } from '../data/muscles';
+import { inRange, muscleSets, weekStart } from '../lib/feedback';
+import { AnalysisView, VolumeBars } from './AnalysisView';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
-import { Empty, NumCell, Sheet, StretchBadge, toast } from './ui';
+import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
 export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
@@ -25,43 +27,73 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
     await db.transaction('rw', db.routines, () => Promise.all(next.map((r, i) => db.routines.update(r.id!, { order: i }))));
   };
 
+  const map = useExerciseMap();
+  const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').toArray(), [], []);
+  const [reordering, setReordering] = useState(false);
+  // 루틴별 마지막 운동 날짜
+  const lastDone = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const x of sessions) if (x.routineId != null && x.endedAt) m.set(x.routineId, Math.max(m.get(x.routineId) ?? 0, x.startedAt));
+    return m;
+  }, [sessions]);
+  // 루틴이 주로 쓰는 근육 3개
+  const topMuscles = (r: Routine) => {
+    const sum = new Map<MuscleCode, number>();
+    for (const it of r.items) { const e = map.get(it.exerciseId); if (e) for (const [m, w] of Object.entries(e.primary) as [MuscleCode, number][]) sum.set(m, (sum.get(m) ?? 0) + w * it.sets); }
+    return [...sum.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([m]) => MUSCLES[m].ko);
+  };
+  const ws = weekStart();
+  const weekly = useMemo(() => muscleSets(inRange(sessions, ws, ws + 7 * 86400000), map), [sessions, ws, map]);
+  const hasWeek = Object.values(weekly).some((v) => v > 0);
+
   if (open) return <RoutineEditor key={open.id ?? 'new'} initial={open} onBack={() => setOpen(null)} onLog={onLog} />;
 
   return (
     <>
-      <div className="top-bar">
-        <div className="large-title">내 루틴</div>
-        <button className="btn primary sm" onClick={async () => setOpen(await draftRoutine())}><Plus size={17} />새 루틴</button>
+      <div className="top-bar" style={{ alignItems: 'flex-end' }}>
+        <div className="large-title">루틴</div>
+        <div className="row" style={{ gap: 6 }}>
+          {routines.length > 1 && <button className="btn ghost sm" onClick={() => setReordering((v) => !v)}>{reordering ? '완료' : '순서'}</button>}
+          <button className="icon-btn square-primary" onClick={async () => setOpen(await draftRoutine())} aria-label="새 루틴"><Plus size={20} /></button>
+        </div>
       </div>
-      <p className="subtitle">루틴을 저장해 두고, 기록할 때 불러와요</p>
 
       {routines.length === 0 ? (
-        <div className="card"><Empty icon={<Dumbbell size={26} />} title="아직 루틴이 없어요" sub="직접 만들거나 추천 분할로 시작해 보세요" /></div>
+        <p className="small muted" style={{ margin: '8px 4px 14px' }}>아직 루틴이 없어요. 오른쪽 위 + 로 직접 만들거나, 아래 추천 분할로 시작해 보세요.</p>
       ) : (
-        <div className="list">
-          {routines.map((r, i) => (
-            <div key={r.id} className="list-item with-icon">
-              <span className="icon-tile"><Dumbbell size={20} /></span>
-              <button className="grow" style={{ textAlign: 'left' }} onClick={() => setOpen(r)}>
-                <div className="list-title">{r.name}</div>
-                <div className="list-sub ellipsis">{r.items.length}종목 · {r.items.reduce((s, x) => s + x.sets, 0)}세트</div>
-              </button>
-              <div className="order">
-                <button className="icon-btn sm" disabled={i === 0} onClick={() => reorder(i, i - 1)} aria-label="위로"><ChevronUp size={17} /></button>
-                <button className="icon-btn sm" disabled={i === routines.length - 1} onClick={() => reorder(i, i + 1)} aria-label="아래로"><ChevronDown size={17} /></button>
+        <div className="list mt">
+          {routines.map((r, i) => {
+            const last = lastDone.get(r.id!);
+            const muscles = topMuscles(r);
+            return (
+              <div key={r.id} className="list-item" style={{ alignItems: 'flex-start' }}>
+                <button className="grow" style={{ textAlign: 'left' }} onClick={() => setOpen(r)}>
+                  <div className="list-title">{r.name} {r.items.some((x) => x.group) && <span className="chip dark">슈퍼세트</span>}</div>
+                  <div className="list-sub ellipsis">{r.items.length}종목 · {r.items.reduce((sum, x) => sum + x.sets, 0)}세트{last ? ` · 마지막 ${fmtDate(last, { month: 'long', day: 'numeric' })}` : ''}</div>
+                  {muscles.length > 0 && <div className="chips" style={{ marginTop: 6 }}>{muscles.map((m) => <span key={m} className="chip">{m}</span>)}</div>}
+                </button>
+                {reordering ? (
+                  <div className="order">
+                    <button className="icon-btn sm" disabled={i === 0} onClick={() => reorder(i, i - 1)} aria-label="위로"><ChevronUp size={17} /></button>
+                    <button className="icon-btn sm" disabled={i === routines.length - 1} onClick={() => reorder(i, i + 1)} aria-label="아래로"><ChevronDown size={17} /></button>
+                  </div>
+                ) : (
+                  <button className="btn outline sm" onClick={() => onLog(r)}>기록</button>
+                )}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      <div className="list">
-        <button className="list-item with-icon" onClick={() => setShowTemplates(true)}>
-          <span className="icon-tile gray"><LayoutTemplate size={20} /></span>
-          <div className="grow"><div className="list-title">추천 분할 루틴</div><div className="list-sub">무분할 · 상하체 · 밀기/당기기/하체</div></div>
-          <ChevronRight size={18} className="chev" />
-        </button>
-      </div>
+      {hasWeek && (
+        <>
+          <div className="section-label">이번 주 근육별 세트</div>
+          <section className="card"><VolumeBars weekly={weekly} /></section>
+        </>
+      )}
+
+      <button className="link center-link" onClick={() => setShowTemplates(true)}>추천 분할로 시작하기<ChevronRight size={16} /></button>
 
       {showTemplates && (
         <Sheet title="추천 분할 루틴" onClose={() => setShowTemplates(false)}>

@@ -36,7 +36,7 @@ export default function App() {
   return (
     <div className="app">
       <main>
-        {tab === 'log' && <LogTab openDraft={openLog} onOpened={onOpened} goAnalysis={(v) => { setAnalysisView(v ?? 'week'); setTab('analysis'); }} />}
+        {tab === 'log' && <LogTab openDraft={openLog} onOpened={onOpened} goAnalysis={(v) => { setAnalysisView(v ?? 'week'); setTab('analysis'); }} goDiet={() => setTab('diet')} />}
         {tab === 'routines' && <RoutinesTab onLog={logRoutineToday} />}
         {tab === 'diet' && <DietTab goProfile={() => setTab('profile')} />}
         {tab === 'analysis' && <AnalysisTab key={analysisView} initialView={analysisView} />}

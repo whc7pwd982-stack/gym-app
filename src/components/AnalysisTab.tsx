@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BarChart3, ChevronLeft, ChevronRight, Dumbbell, Pin, Search, Trophy } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Dumbbell, Pin, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db, useBodyweight, useSettings } from '../db';
@@ -24,8 +24,7 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
   return (
     <>
       <div className="large-title">분석</div>
-      <p className="subtitle">기록을 바탕으로 다음에 올릴 것을 알려드려요</p>
-      <div className="seg">
+      <div className="utabs">
         <button className={view === 'week' ? 'on' : ''} onClick={() => setView('week')}>주간</button>
         <button className={view === 'month' ? 'on' : ''} onClick={() => setView('month')}>월간</button>
         <button className={view === 'next' ? 'on' : ''} onClick={() => setView('next')}>다음 목표</button>
@@ -106,13 +105,6 @@ function NextView({ sessions }: { sessions: Session[] }) {
   );
 }
 
-function Delta({ now, prev, unit = '' }: { now: number; prev: number; unit?: string }) {
-  if (!prev) return <div className="delta down">–</div>;
-  const d = now - prev;
-  if (d === 0) return <div className="delta down">변화 없음</div>;
-  const pct = Math.round((d / prev) * 100);
-  return <div className={`delta ${d > 0 ? 'up' : 'down'}`}>{d > 0 ? '▲' : '▼'} {Math.abs(pct)}%{unit}</div>;
-}
 
 function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Session[] }) {
   const map = useExerciseMap();
@@ -137,36 +129,31 @@ function PeriodView({ mode, sessions }: { mode: 'week' | 'month'; sessions: Sess
 
   return (
     <>
-      <section className="card">
-        <div className="row-between" style={{ marginBottom: 14 }}>
-          <button className="icon-btn sm" onClick={() => setOffset(offset + 1)} aria-label="이전"><ChevronLeft size={18} /></button>
-          <div className="center">
-            <div className="h3">{isCurrent ? (mode === 'week' ? '이번 주' : '이번 달') : range.label}</div>
-            {isCurrent && <div className="tiny muted">{range.label}</div>}
-          </div>
-          <button className="icon-btn sm" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="다음"><ChevronRight size={18} /></button>
-        </div>
-        <div className="stats">
-          <div className="stat"><div className="stat-label">운동한 날</div><div className="stat-value">{cur.count}<small>일</small></div><Delta now={cur.count} prev={prev.count} /></div>
-          <div className="stat"><div className="stat-label">총 세트</div><div className="stat-value">{cur.sets}</div><Delta now={cur.sets} prev={prev.sets} /></div>
-          <div className="stat"><div className="stat-label">총 볼륨</div><div className="stat-value">{numU(cur.volume, settings.unit) >= 10000 ? `${(numU(cur.volume, settings.unit) / 1000).toFixed(1)}` : fmtU(cur.volume, settings.unit)}<small>{numU(cur.volume, settings.unit) >= 10000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><Delta now={cur.volume} prev={prev.volume} /></div>
-        </div>
-        <p className="tiny muted mt center">{mode === 'week' ? '지난주' : '지난달'}{isCurrent ? ' 같은 시점까지' : ''}와 비교</p>
-      </section>
+      {/* 핵심 숫자 하나(볼륨)를 크게, 나머지는 한 줄로 */}
+      <div className="row-between" style={{ margin: '2px 0 8px' }}>
+        <button className="icon-btn sm" onClick={() => setOffset(offset + 1)} aria-label="이전"><ChevronLeft size={18} /></button>
+        <span className="small bold">{isCurrent ? (mode === 'week' ? '이번 주' : '이번 달') : range.label}{isCurrent && <span className="muted" style={{ fontWeight: 500 }}> · {range.label}</span>}</span>
+        <button className="icon-btn sm" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="다음"><ChevronRight size={18} /></button>
+      </div>
+      <div className="hero">
+        <div className="hero-label">{mode === 'week' ? '주간' : '월간'} 볼륨</div>
+        <div className="hero-big">{numU(cur.volume, settings.unit) >= 10000 ? `${(numU(cur.volume, settings.unit) / 1000).toFixed(1)}` : fmtU(cur.volume, settings.unit)}<small>{numU(cur.volume, settings.unit) >= 10000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div>
+        {prev.volume > 0 && cur.volume !== prev.volume && <div className="hero-up">{cur.volume > prev.volume ? '▲' : '▼'} {prevLabel}보다 {Math.abs(Math.round(((cur.volume - prev.volume) / prev.volume) * 100))}%</div>}
+        <div className="hero-row"><span>운동한 날 <b>{cur.count}</b></span><span>세트 <b>{cur.sets}</b></span><span>PR <b>{cur.prs.length}</b></span></div>
+      </div>
 
-      {cur.count === 0 ? <div className="card"><Empty icon={<BarChart3 size={26} />} title="이 기간에는 기록이 없어요" /></div> : (
+      {cur.count === 0 ? <p className="small muted" style={{ margin: '4px' }}>이 기간에는 기록이 없어요.</p> : (
         <>
           <div className="section-label">근육별 세트 · {prevLabel} 대비</div>
           <section className="card"><VolumeBars weekly={cur.muscles} prev={prev.muscles} prevLabel={prevLabel} /></section>
           {cur.prs.length > 0 && (
             <>
-              <div className="section-label">개인 기록 갱신</div>
+              <div className="section-label">PR 갱신</div>
               <div className="list">
                 {cur.prs.map((p) => { const pu = unitFor(map.get(p.id), settings); const fr = Math.round(numU(p.from, pu)), to = Math.round(numU(p.to, pu)); return (
-                  <div key={p.name} className="list-item with-icon">
-                    <span className="icon-tile warning"><Trophy size={19} /></span>
+                  <div key={p.name} className="list-item">
                     <div className="grow"><div className="list-title">{p.name}</div><div className="list-sub">추정 1RM {fr} → {to}{pu}</div></div>
-                    <span className="badge gold">+{to - fr}{pu}</span>
+                    <span className="pr-badge">+{to - fr}{pu}</span>
                   </div>
                 ); })}
               </div>

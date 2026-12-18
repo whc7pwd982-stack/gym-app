@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Image as ImageIcon, Loader2, Plus, Trash2, Utensils, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, Loader2, Pencil, Plus, Trash2, Utensils, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { db } from '../db';
 import { askGemini, imageToBase64 } from '../lib/ai';
@@ -91,20 +91,27 @@ export function MealCard({ day }: { day: number }) {
   };
 
   return (
-    <section className="card">
-      <div className="meal-sum" style={{ marginTop: 0 }}>
-        <Bar label="칼로리" now={kcal} goal={target.kcal} unit="kcal" />
-        <Bar label="단백질" now={protein} goal={target.protein} unit="g" />
-        <div className="tiny muted">탄수 {carbs}g · 지방 {fat}g{!target.kcal ? ' · 프로필에 키·나이·성별·체중을 넣으면 목표와 비교해요' : ''}</div>
+    <>
+      {/* 남은 칼로리가 주인공 */}
+      <div className="hero">
+        <div className="hero-label">{target.kcal ? (kcal > target.kcal ? '목표보다 더 먹었어요' : '남은 칼로리') : '먹은 칼로리'}</div>
+        <div className="hero-big">{(target.kcal ? Math.abs(target.kcal - kcal) : kcal).toLocaleString()}<small> kcal</small></div>
+        {target.kcal ? <div className="hero-track"><span style={{ width: `${Math.min(100, (kcal / target.kcal) * 100)}%` }} /></div> : null}
+        <div className="hero-row">
+          <span>단백질 <b>{protein}</b>{target.protein ? ` / ${target.protein}` : ''}g</span>
+          <span>탄수 <b>{carbs}</b>g</span>
+          <span>지방 <b>{fat}</b>g</span>
+        </div>
+        {!target.kcal && <div className="hero-label" style={{ marginTop: 6 }}>프로필에 키·나이·성별·체중을 넣으면 목표와 비교해요</div>}
       </div>
 
       <div className="meal-add">
-        <button className="btn primary grow" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={18} />사진 찍기</button>
-        <button className="btn soft grow" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={18} />앨범에서</button>
+        <button className="btn primary grow" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={18} />사진</button>
+        <button className="btn grow" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={18} />앨범</button>
       </div>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-      {meals.length === 0 && <p className="tiny muted center" style={{ margin: '8px 0 0' }}>음식 사진을 올리면 AI가 칼로리·단백질을 계산해요</p>}
+      <div className="list meal-list">
 
       {pending.map((j) => (
         <div key={j.id} className="meal-row">
@@ -123,7 +130,11 @@ export function MealCard({ day }: { day: number }) {
           <b className="tnum">{sum(m.items, 'kcal')}<small className="muted"> kcal</small></b>
         </button>
       ))}
-      <button className="btn ghost sm" style={{ marginTop: 4 }} onClick={() => { setPhoto(null); setAsking(true); }}><Plus size={15} />글로 적어서 추가</button>
+      <button className="meal-row" onClick={() => { setPhoto(null); setAsking(true); }}>
+        <span className="meal-ph dashed"><Pencil size={16} /></span>
+        <span className="grow" style={{ textAlign: 'left' }}><span className="list-title" style={{ display: 'block' }}>글로 적어서 추가</span>{meals.length === 0 && <span className="list-sub">사진이나 글로 올리면 AI가 칼로리·단백질을 계산해요</span>}</span>
+      </button>
+      </div>
 
       {asking && (
         <Sheet title="식단 분석" onClose={() => { setAsking(false); setPhoto(null); }}
@@ -145,21 +156,11 @@ export function MealCard({ day }: { day: number }) {
       )}
 
       {draft && <MealEditor meal={draft} onClose={() => setDraft(null)} />}
-    </section>
+    </>
   );
 }
 
 const roundItem = (x: MealItem): MealItem => ({ ...x, kcal: Math.round(x.kcal), protein: Math.round(x.protein), carbs: Math.round(x.carbs), fat: Math.round(x.fat) });
-
-function Bar({ label, now, goal, unit }: { label: string; now: number; goal: number | null; unit: string }) {
-  const pct = goal ? Math.min(100, (now / goal) * 100) : 0;
-  return (
-    <div className="meal-bar">
-      <div className="row-between small"><span className="text-2">{label}</span><span className="tnum"><b>{now}</b>{goal ? ` / ${goal}` : ''}{unit}</span></div>
-      {goal && <div className="meal-track"><div className={`meal-fill ${now > goal ? 'over' : ''}`} style={{ width: `${pct}%` }} /></div>}
-    </div>
-  );
-}
 
 /** AI 결과 확인·수정 후 저장 (저장된 끼니도 여기서 고치거나 지움) */
 function MealEditor({ meal, onClose }: { meal: Meal; onClose: () => void }) {

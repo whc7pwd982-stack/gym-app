@@ -97,14 +97,14 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
 
   return (
     <>
-      <div className="large-title">식단</div>
-      <p className="subtitle">목표에 맞춰 칼로리·단백질을 정하고, 사진으로 기록해요</p>
-
-      {/* ── 날짜별 식단 기록 ── */}
-      <div className="section-label row-between" style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
-        <span>{isToday ? '오늘 먹은 것' : fmtDate(day)}</span>
-        <span className="row" style={{ gap: 0 }}>
+      <div className="top-bar" style={{ alignItems: 'flex-end', marginBottom: 10 }}>
+        <div>
+          <div className="small muted">{PHASE_INFO[s.phase].ko}{p.target.kcal ? ` · ${p.target.kcal.toLocaleString()}kcal` : ''}</div>
+          <div className="large-title" style={{ marginTop: 0 }}>식단</div>
+        </div>
+        <span className="row" style={{ gap: 0, alignItems: 'center' }}>
           <button className="icon-btn sm" onClick={() => setDay(day - DAY)} aria-label="전날"><ChevronLeft size={18} /></button>
+          <span className="small bold" style={{ minWidth: 52, textAlign: 'center' }}>{isToday ? '오늘' : fmtDate(day, { month: 'numeric', day: 'numeric' })}</span>
           <button className="icon-btn sm" disabled={isToday} onClick={() => setDay(Math.min(Date.now(), day + DAY))} aria-label="다음날"><ChevronRight size={18} /></button>
         </span>
       </div>
