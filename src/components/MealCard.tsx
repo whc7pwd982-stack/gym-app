@@ -76,7 +76,7 @@ export function MealCard({ day }: { day: number }) {
     const thumb = ph ? (await imageToBase64(await (await fetch(ph.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
     setAsking(false); setPhoto(null); setNote('');
     toast('AI가 분석 중이에요. 다른 화면에 가도 돼요');
-    runJob({ kind: 'meal', label: '식단 분석', date, thumb }, async () => {
+    runJob({ kind: 'meal', label: 'AI 식단 분석', date, thumb }, async () => {
       const parts = [
         ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
         { text: memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.' },

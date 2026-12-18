@@ -63,5 +63,7 @@ function JobsPill() {
   const jobs = useJobs();
   if (!jobs.length) return null;
   const names = [...new Set(jobs.map((j) => j.label))].join(' · ');
-  return <div className="jobs-pill"><Loader2 size={15} className="spin" />AI {names} 중…</div>;
+  // 코치 답변만 도는 중이면 대화 화면에선 숨긴다(대화 안에 … 표시가 있으므로)
+  const onlyCoach = jobs.every((j) => j.kind === 'coach');
+  return <div className={`jobs-pill${onlyCoach ? ' only-coach' : ''}`}><Loader2 size={15} className="spin" />{names} 중…</div>;
 }

@@ -494,3 +494,5 @@ body.kb-open { overflow: hidden; }
 .chat-input-row { display: flex; flex: none; }
 .chat-send { width: 34px; height: 34px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: grid; place-items: center; flex: none; }
 .chat-send:disabled { background: var(--surface-3); color: var(--muted); }
+
+body.on-coach .jobs-pill.only-coach { display: none; }

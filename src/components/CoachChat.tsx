@@ -50,6 +50,8 @@ export function CoachChat({ quick }: { quick: string[] }) {
     return () => document.body.classList.remove('kb-open');
   }, [kb]);
   const open = !!kb;
+  // 대화 화면이 떠 있는 동안 표시 → 진행 팝업(코치 답변) 숨김
+  useEffect(() => { document.body.classList.add('on-coach'); return () => document.body.classList.remove('on-coach'); }, []);
 
   // 새 메시지가 오면 페이지 맨 아래로(처음 열 때는 바로, 그 뒤엔 부드럽게)
   useEffect(() => {
@@ -95,7 +97,9 @@ export function CoachChat({ quick }: { quick: string[] }) {
           <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(q); }}>
             <textarea ref={ta} rows={1} value={q} placeholder="코치에게 물어보기" onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(q); } }} />
-            <div className="chat-input-row"><button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기"><ArrowUp size={18} /></button></div>
+            <div className="chat-input-row"><button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기"
+              onMouseDown={(e) => e.preventDefault()}
+              onTouchEnd={(e) => { e.preventDefault(); send(q); }}><ArrowUp size={18} /></button></div>
           </form>
         </div>
       </div>

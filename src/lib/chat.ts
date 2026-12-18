@@ -51,7 +51,7 @@ export async function sendChat(text: string, facts: () => string, onError: (m: s
   const msgs: ChatMsg[] = [...history.slice(-SEND), { role: 'user', text: q, t: 0 }];
   const contents: Turn[] = msgs.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const system = `${SYSTEM}\n\n[데이터]\n${facts()}`;
-  runJob({ kind: 'coach', label: 'AI 코치' }, async () => {
+  runJob({ kind: 'coach', label: 'AI 코치 답변' }, async () => {
     const a = await askGeminiChat(contents, { system, temperature: 0.4, thinking: 'low' });
     await append({ role: 'model', text: a.trim(), t: Date.now() });
   }, onError);

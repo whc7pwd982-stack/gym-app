@@ -57,7 +57,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
   const recommend = () => {
     if (busy) return;
     const ctx = facts();
-    runJob({ kind: 'diet-rec', label: '목표치 추천' }, async () => {
+    runJob({ kind: 'diet-rec', label: 'AI 목표치 추천' }, async () => {
       const t = await askGemini([{ text: `[데이터]\n${ctx}\n\n이 사람의 목표에 맞는 하루 칼로리와 단백질·탄수화물·지방(g)을 추천해 줘.` }], { system: SYSTEM, schema: REC_SCHEMA, temperature: 0.3 });
       const r = JSON.parse(t);
       await db.kv.put({ key: 'aiDietRec', value: { kcal: Math.round(r.kcal), protein: Math.round(r.protein), carbs: Math.round(r.carbs), fat: Math.round(r.fat), reason: String(r.reason ?? '') } });
