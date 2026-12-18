@@ -134,7 +134,7 @@ function PeriodView({ mode, setMode, sessions }: { mode: 'week' | 'month'; setMo
       <div className="hero">
         <div className="hero-label">{mode === 'week' ? '주간' : '월간'} 볼륨</div>
         <div className="hero-big">{numU(cur.volume, settings.unit) >= 10000 ? `${(numU(cur.volume, settings.unit) / 1000).toFixed(1)}` : fmtU(cur.volume, settings.unit)}<small>{numU(cur.volume, settings.unit) >= 10000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div>
-        {prev.volume > 0 && cur.volume !== prev.volume && <div className="hero-up">{cur.volume > prev.volume ? '▲' : '▼'} {prevLabel}보다 {Math.abs(Math.round(((cur.volume - prev.volume) / prev.volume) * 100))}%</div>}
+        {prev.volume > 0 && cur.volume !== prev.volume && <div className={`hero-up ${cur.volume > prev.volume ? 'up' : 'down'}`}>{cur.volume > prev.volume ? '▲' : '▼'} {prevLabel}보다 {Math.abs(Math.round(((cur.volume - prev.volume) / prev.volume) * 100))}%</div>}
         <div className="hero-row"><span>운동한 날 <b>{cur.count}</b></span><span>세트 <b>{cur.sets}</b></span></div>
       </div>
 
@@ -165,7 +165,7 @@ function WeightCard({ mode }: { mode: 'week' | 'month' }) {
               <span className="stat-value">{pts[pts.length - 1].kg}<small>kg</small></span>
               {pts.length > 1 && (() => {
                 const d = Math.round((pts[pts.length - 1].kg - pts[0].kg) * 10) / 10;
-                return <span className={`delta ${d > 0 ? 'up' : 'down'}`} style={{ fontSize: 13 }}>{d > 0 ? '▲' : d < 0 ? '▼' : ''} {Math.abs(d)}kg · {pts[0].date}부터</span>;
+                return <span className={`delta ${d > 0 ? 'up' : d < 0 ? 'down' : ''}`} style={{ fontSize: 13 }}>{d > 0 ? '▲' : d < 0 ? '▼' : ''} {Math.abs(d)}kg · {pts[0].date}부터</span>;
               })()}
             </div>
             {pts.length > 1 && (
@@ -249,7 +249,7 @@ function LiftView({ sessions }: { sessions: Session[] }) {
               <button className="hero-pin" onClick={() => togglePin(selected)} aria-label={pins.includes(selected) ? '고정 풀기' : '맨 앞에 고정'}><Pin size={15} fill={pins.includes(selected) ? 'currentColor' : 'none'} /></button>
             </div>
             <div className="hero-big">{fmtU(latest.e1rm, u)}<small>{u}</small></div>
-            {change != null && change !== 0 && <div className="hero-up">{change > 0 ? '▲' : '▼'} 4주 전보다 {fmtU(Math.abs(change), u)}{u}</div>}
+            {change != null && change !== 0 && <div className={`hero-up ${change > 0 ? 'up' : 'down'}`}>{change > 0 ? '▲' : '▼'} 4주 전보다 {fmtU(Math.abs(change), u)}{u}</div>}
             <div className="hero-row"><span>최고 <b>{fmtU(best, u)}{u}</b></span>{bw && BIG_LIFTS[selected] && <span>체중의 <b>{(latest.e1rm / bw).toFixed(2)}배</b></span>}</div>
           </div>
           {data.length > 1 && (

@@ -24,7 +24,7 @@ export function VolumeBars({ weekly, prev, prevLabel = '지난주', limit = 8 }:
               {p != null && p > 0 && <span className="vbar-prev" style={{ width: `${(p / scale) * 100}%` }} />}
               <span className="vbar-fill" style={{ width: `${(v / scale) * 100}%` }} />
             </span>
-            <span className="vbar-val">{v}{d != null && d !== 0 && <small className={d > 0 ? 'success' : ''}> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</small>}</span>
+            <span className="vbar-val">{v}{d != null && d !== 0 && <small className={d > 0 ? 'rise' : 'fall'}> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</small>}</span>
           </div>
         );
       })}
