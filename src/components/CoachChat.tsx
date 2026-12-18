@@ -44,8 +44,7 @@ export function CoachChat({ quick }: { quick: string[] }) {
       <div className="chat-body">
         {msgs.length === 0 && !busy && (
           <div className="chat-empty">
-            <Logo />
-            <div className="chat-empty-title">무엇이든 물어보세요</div>
+            <div className="chat-empty-head"><Logo /><span className="chat-empty-title">무엇이든 물어보세요</span></div>
             <p className="small muted">최근 운동·식단·체중을 보고 답하고,<br />앞 대화도 기억해요.</p>
           </div>
         )}
@@ -70,16 +69,17 @@ export function CoachChat({ quick }: { quick: string[] }) {
   );
 }
 
-/** 앱 로고(계단 N) — 아이콘 파일과 같은 모양 */
+/** 로고 마크(계단 N)만 — 틀 없이. 글자색(var(--text))을 따라 밝은 화면에선 남색, 어두운 화면에선 흰색. 왼쪽이 연하고 오른쪽으로 진해진다 */
 function Logo() {
   return (
-    <svg width="64" height="64" viewBox="0 0 120 120" aria-hidden="true" className="chat-logo">
-      <rect width="120" height="120" rx="27" fill="#14172e" />
-      <rect x="31" y="30" width="15" height="60" fill="#666877" />
-      <rect x="45" y="30" width="11" height="23" fill="#8a8b97" />
-      <rect x="55" y="48.5" width="10" height="23" fill="#b9b9c0" />
-      <rect x="64" y="67" width="11" height="23" fill="#dcdce0" />
-      <rect x="74" y="30" width="15" height="60" fill="#ffffff" />
+    <svg width="40" height="40" viewBox="28 28 64 64" aria-hidden="true" className="chat-logo">
+      <g fill="var(--text)">
+        <rect x="31" y="30" width="14" height="60" opacity=".3" />
+        <rect x="45" y="30" width="10" height="23" opacity=".45" />
+        <rect x="55" y="48.5" width="9" height="23" opacity=".65" />
+        <rect x="64" y="67" width="10" height="23" opacity=".82" />
+        <rect x="74" y="30" width="15" height="60" />
+      </g>
     </svg>
   );
 }

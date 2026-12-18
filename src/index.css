@@ -461,8 +461,9 @@ select.cell { font-size: 16px; }
 .chat-page { padding-bottom: 110px; }
 .chat-body { display: flex; flex-direction: column; gap: 16px; }
 .chat-empty { min-height: calc(100dvh - 380px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding-top: 24px; }
-.chat-logo { margin-bottom: 10px; border-radius: 15px; animation: sp-in .5s cubic-bezier(.2,.8,.2,1); }
-.chat-empty-title { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.chat-empty-head { display: flex; align-items: center; gap: 10px; animation: sp-in .5s cubic-bezier(.2,.8,.2,1); }
+.chat-logo { flex: none; }
+.chat-empty-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
 @keyframes sp-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 .chat-dock { position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 15; background: linear-gradient(to bottom, transparent, var(--bg) 18px); padding-top: 18px; }
 .chat-dock-inner { max-width: 600px; margin: 0 auto; }
