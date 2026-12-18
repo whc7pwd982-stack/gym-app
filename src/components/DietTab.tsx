@@ -5,12 +5,12 @@ import { db, saveSettings } from '../db';
 import { askGemini } from '../lib/ai';
 import { runJob, useJobs } from '../lib/jobs';
 import { useCoachFacts } from '../lib/coach';
+import { sendChat } from '../lib/chat';
 import { PHASE_INFO } from '../lib/nutrition';
 import { dateKey } from '../lib/session';
 import { useDietPlan } from '../lib/targets';
 import type { DietTargets, Phase } from '../types';
 import { DietHistory } from './DietHistory';
-import { CoachChat } from './CoachChat';
 import { MealCard } from './MealCard';
 import { fmtDate, NumCell, toast } from './ui';
 
@@ -37,7 +37,7 @@ Murphy & Koehler 2022(하루 500kcal 넘는 적자는 제지방 증가 방해), 
 - 마크다운 기호(#, **)는 쓰지 말고 줄바꿈과 '•'만.`;
 
 /** 식단 탭: 목표(벌크·린매스업·유지·리컴프·감량) → 하루 목표치(추천 / 직접 수정 / AI 추천) → 질문 → 날짜별 식단 기록 */
-export function DietTab({ goProfile }: { goProfile: () => void }) {
+export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach: () => void }) {
   const p = useDietPlan();
   const { s } = p;
   const [day, setDay] = useState(() => Date.now());
@@ -156,7 +156,18 @@ export function DietTab({ goProfile }: { goProfile: () => void }) {
           </div>
         )}
       </section>
-      <CoachChat quick={['왜 이 칼로리야?', '단백질 더 먹어야 해?', '체중이 안 늘면 어떻게 해?', '오늘 뭐 더 먹을까?']} height={380} />
+      {/* AI 코치 대화는 분석 탭의 대화 화면에서 이어간다(같은 대화) */}
+      <section className="card" style={{ padding: 0 }}>
+        <button className="list-item" style={{ width: '100%', padding: '14px 16px' }} onClick={goCoach}>
+          <span className="grow" style={{ textAlign: 'left' }}><span className="bold">AI 코치에게 물어보기</span><br /><span className="tiny muted">운동·식단·체중을 함께 보고 답해요</span></span>
+          <ChevronRight size={18} className="muted" />
+        </button>
+        <div className="chat-quick" style={{ padding: '0 16px 14px', flexWrap: 'wrap' }}>
+          {['왜 이 칼로리야?', '단백질 더 먹어야 해?', '체중이 안 늘면 어떻게 해?', '오늘 뭐 더 먹을까?'].map((q) => (
+            <button key={q} className="chip" onClick={() => { sendChat(q, facts, (m) => toast(m, 3500)); goCoach(); }}>{q}</button>
+          ))}
+        </div>
+      </section>
 
     </>
   );
