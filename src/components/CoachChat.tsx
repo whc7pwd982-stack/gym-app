@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { clearChat, sendChat, useChat } from '../lib/chat';
 import { useCoachFacts } from '../lib/coach';
@@ -9,7 +9,7 @@ import { toast } from './ui';
  * AI 코치 대화 화면(분석 → AI 코치). 카드 없이 화면 전체가 대화이고, 입력창은 탭 바 바로 위에 붙어 있다.
  * 내 말은 회색 말풍선(오른쪽), 코치 답은 말풍선 없는 본문. 식단 탭과 같은 대화를 쓴다.
  */
-export function CoachChat({ quick }: { quick: string[] }) {
+export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => void }) {
   const msgs = useChat();
   const facts = useCoachFacts();
   const busy = useJobs('coach').length > 0;
@@ -73,11 +73,11 @@ export function CoachChat({ quick }: { quick: string[] }) {
   return (
     <div className={`chat-page${open ? ' kb' : ''}`} style={kb ? { top: kb.top, height: kb.height } : undefined}>
       <div className="row-between chat-top">
-        {open ? <span className="bold">AI 코치</span> : <span className="tiny muted">{msgs.length > 0 ? '운동·식단·체중 기록을 보고 답해요' : ''}</span>}
+        {open ? <span className="row" style={{ gap: 2 }}>{onExit && <button className="icon-btn sm" aria-label="나가기" onMouseDown={(e) => e.preventDefault()} onClick={() => { ta.current?.blur(); onExit(); }}><ChevronLeft size={22} /></button>}<span className="bold">AI 코치</span></span> : <span className="tiny muted">{msgs.length > 0 ? '운동·식단·체중 기록을 보고 답해요' : ''}</span>}
         {open && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => ta.current?.blur()}>완료</button>}
         {!open && msgs.length > 0 && <button className="link" onClick={() => confirm('대화를 지우고 새로 시작할까요?') && clearChat()}>새 대화</button>}
       </div>
-      <div className="chat-body" ref={body}>
+      <div className="chat-body" ref={body} onClick={() => { if (open) ta.current?.blur(); }}>
         {msgs.length === 0 && !busy && (
           <div className="chat-empty">
             <div className="chat-empty-head"><Logo /><span className="chat-empty-title">{greeting()}</span></div>

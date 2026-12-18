@@ -31,7 +31,7 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
         <button className={view === 'lift' ? 'on' : ''} onClick={() => setView('lift')}>1RM</button>
         <button className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>AI 코치</button>
       </div>
-      {view === 'coach' ? <CoachView />
+      {view === 'coach' ? <CoachView onExit={() => setView(period)} />
         : view === 'lift' ? <LiftView sessions={sessions} />
         : view === 'next' ? <NextView sessions={sessions} />
         : <PeriodView key={period} mode={period} setMode={setPeriod} sessions={sessions} />}
