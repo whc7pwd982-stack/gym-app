@@ -460,8 +460,10 @@ select.cell { font-size: 16px; }
 /* ───────── AI 코치 채팅 ───────── */
 .chat-page { padding-bottom: 110px; }
 .chat-body { display: flex; flex-direction: column; gap: 16px; }
-.chat-empty { padding: 48px 4px 0; display: flex; flex-direction: column; gap: 6px; }
-.chat-empty .hero-big { color: var(--text); }
+.chat-empty { min-height: calc(100dvh - 380px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; padding-top: 24px; }
+.chat-logo { margin-bottom: 10px; border-radius: 15px; animation: sp-in .5s cubic-bezier(.2,.8,.2,1); }
+.chat-empty-title { font-size: 22px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+@keyframes sp-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 .chat-dock { position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 15; background: linear-gradient(to bottom, transparent, var(--bg) 18px); padding-top: 18px; }
 .chat-dock-inner { max-width: 600px; margin: 0 auto; }
 /* 클로드 대화창처럼: 내 말은 회색 말풍선(오른쪽), 코치 답은 말풍선 없이 본문 글 */
