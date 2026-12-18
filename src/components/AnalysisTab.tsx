@@ -116,14 +116,20 @@ function PeriodView({ mode, setMode, sessions }: { mode: 'week' | 'month'; setMo
   return (
     <>
       {/* 핵심 숫자 하나(볼륨)를 크게, 나머지는 한 줄로 */}
-      <div className="mini-seg">
-        <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>주간</button>
-        <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>월간</button>
-      </div>
-      <div className="row-between" style={{ margin: '2px 0 8px' }}>
-        <button className="icon-btn sm" onClick={() => setOffset(offset + 1)} aria-label="이전"><ChevronLeft size={18} /></button>
-        <span className="small bold">{isCurrent ? (mode === 'week' ? '이번 주' : '이번 달') : range.label}{isCurrent && <span className="muted" style={{ fontWeight: 500 }}> · {range.label}</span>}</span>
-        <button className="icon-btn sm" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="다음"><ChevronRight size={18} /></button>
+      {/* 기간 이동(왼쪽) · 주간/월간(오른쪽) 한 줄 */}
+      <div className="row-between" style={{ marginBottom: 10 }}>
+        <div className="row" style={{ gap: 2 }}>
+          <button className="icon-btn sm" onClick={() => setOffset(offset + 1)} aria-label="이전"><ChevronLeft size={18} /></button>
+          <div style={{ minWidth: 92 }}>
+            <div className="small bold">{isCurrent ? (mode === 'week' ? '이번 주' : '이번 달') : range.label}</div>
+            {isCurrent && <div className="tiny muted">{range.label}</div>}
+          </div>
+          <button className="icon-btn sm" onClick={() => setOffset(offset - 1)} disabled={offset === 0} aria-label="다음"><ChevronRight size={18} /></button>
+        </div>
+        <div className="mini-seg">
+          <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>주간</button>
+          <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>월간</button>
+        </div>
       </div>
       <div className="hero">
         <div className="hero-label">{mode === 'week' ? '주간' : '월간'} 볼륨</div>

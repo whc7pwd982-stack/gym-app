@@ -444,10 +444,10 @@ select.cell { font-size: 15px; }
 .meal-list { padding: 0 16px; }
 .meal-list .meal-row:first-child { border-top: none; }
 .meal-ph.dashed { background: none; border: 1.5px dashed var(--line-strong); }
-.utabs { display: flex; gap: 18px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line-strong); margin: 6px 0 14px; }
-.utabs button { flex: none; padding: 8px 0 9px; font-size: 15px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.utabs { display: flex; border-bottom: 1px solid var(--line-strong); margin: 6px 0 16px; }
+.utabs button { flex: 1; text-align: center; padding: 10px 0 11px; font-size: 15px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .utabs button.on { color: var(--text); font-weight: 750; border-bottom-color: var(--text); }
-.mini-seg { display: inline-flex; gap: 4px; background: var(--surface-3); border-radius: 10px; padding: 3px; margin-bottom: 8px; }
+.mini-seg { display: inline-flex; gap: 2px; background: var(--surface-3); border-radius: 10px; padding: 3px; flex: none; }
 .mini-seg button { height: 28px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 650; color: var(--muted); }
 .mini-seg button.on { background: var(--surface); color: var(--text); }
 .hero-pin { color: var(--hero-muted); padding: 2px; }
