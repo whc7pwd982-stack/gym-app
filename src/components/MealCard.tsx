@@ -15,7 +15,7 @@ const sum = (items: MealItem[], k: keyof Omit<MealItem, 'name' | 'amount'>) => M
 const MEAL_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    title: { type: 'STRING', description: '이 식사를 한 줄로 (예: 제육볶음 정식)' },
+    title: { type: 'STRING', description: '이 식사를 한 줄로. 프랜차이즈·브랜드 음식이면 브랜드 이름을 꼭 앞에 (예: 제육볶음 정식, 맘스터치 싸이버거 세트)' },
     items: {
       type: 'ARRAY',
       items: {
