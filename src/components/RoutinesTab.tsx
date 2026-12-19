@@ -8,8 +8,9 @@ import { useExerciseMap, useExercises } from '../lib/exercises';
 import { isPairedDumbbell } from '../lib/equipment';
 import { fromU, numU, unitFor } from '../lib/units';
 import { applyTemplate, draftRoutine, makeItem, move, planOf, uid } from '../lib/routines';
+import { nextDrop } from '../lib/drops';
 import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
-import type { Exercise, PlanSet, Routine, RoutineItem } from '../types';
+import type { Exercise, PlanSet, Routine, RoutineItem, DropSet } from '../types';
 import { AnalysisView } from './AnalysisView';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
@@ -113,7 +114,23 @@ function PlanRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onCha
           <button key={`x${i}`} className="icon-btn sm" disabled={plan.length <= 1} onClick={() => onChange(plan.filter((_, j) => j !== i))} aria-label="세트 삭제"><X size={16} /></button>,
         ])}
       </div>
-      <button className="btn sm" style={{ marginTop: 8 }} onClick={() => onChange([...plan, { ...(plan[plan.length - 1] ?? { weight: null, reps: null }) }])}><Plus size={15} />세트 추가</button>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={() => onChange([...plan, { ...(plan[plan.length - 1] ?? { weight: null, reps: null }), drops: undefined }])}><Plus size={15} />세트 추가</button>
+      {/* 마지막 세트에 드롭세트 미리 붙이기(무게는 25%씩 내린 값) */}
+      {m === 'weight_reps' && (
+          <div className="row-between" style={{ marginTop: 10 }}>
+            <span className="small muted" style={{ whiteSpace: 'nowrap' }}>마지막 세트 드롭세트</span>
+            <div className="mini-seg">
+              {[0, 1, 2].map((k) => (
+                <button key={k} className={(plan[plan.length - 1]?.drops?.length ?? 0) === k ? 'on' : ''} onClick={() => {
+                  const lastI = plan.length - 1, x = plan[lastI];
+                  const drops: DropSet[] = [];
+                  for (let j = 0; j < k; j++) drops.push(nextDrop(ex, settings, { weight: x.weight, drops }));
+                  onChange(plan.map((y, j) => (j === lastI ? { ...y, drops: k ? drops : undefined } : y)));
+                }}>{k === 0 ? '없음' : `${k}번`}</button>
+              ))}
+            </div>
+          </div>
+      )}
     </div>
   );
 }

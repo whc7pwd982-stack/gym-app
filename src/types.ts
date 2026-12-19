@@ -26,9 +26,16 @@ export interface Exercise {
 }
 
 /** 루틴에 저장해 두는 세트 하나(정해 둔 무게·반복). 기록을 저장하면 가장 최근 값으로 갱신된다 */
+/** 드롭세트: 본 세트 직후 쉬지 않고 무게만 내려 이어서 한 것 (본 세트 밑에 붙는다) */
+export interface DropSet {
+  weight: number | null;
+  reps: number | null;
+}
+
 export interface PlanSet {
   weight: number | null;
   reps: number | null;
+  drops?: DropSet[];
   seconds?: number | null;
   distance?: number | null;
 }
@@ -63,6 +70,8 @@ export interface SetLog {
   distance: number | null;
   done: boolean;
   warmup: boolean;
+  /** 이 세트에 이어 한 드롭세트. 1RM·다음 목표에는 안 쓰고 볼륨에만 더한다. 근육별 세트 수는 묶음 전체를 1세트로 */
+  drops?: DropSet[];
 }
 
 export interface SessionEntry {

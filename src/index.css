@@ -235,6 +235,15 @@ button.list-item:active { background: var(--surface-2); }
 .bar-chip { display: inline-block; text-align: left; line-height: 1.45; margin-top: 8px; padding: 3px 9px; border-radius: 8px; background: color-mix(in srgb, var(--hero-text) 10%, transparent); font-size: 12px; color: var(--hero-muted); }
 .bar-chip b { color: var(--hero-text); }
 .set-grid.no-w { grid-template-columns: 26px 1fr 58px; }
+.set-grid.with-drop { grid-template-columns: 24px 1fr 1fr 48px 28px; column-gap: 10px; }
+/* 드롭세트: 세트 줄 끝 ↘ 버튼, 그 세트 밑에 들여쓴 드롭 줄 */
+.drop-btn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; color: var(--muted); background: none; }
+.drop-btn.on { background: var(--surface-3); color: var(--text); font-weight: 700; }
+.drop-rows { grid-column: 1 / -1; margin: 0 0 6px 10px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
+.drop-row { display: grid; grid-template-columns: 30px 1fr 1fr 28px; column-gap: 10px; align-items: center; }
+.drop-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.drop-row .cell { font-size: 16px !important; height: 34px; }
+.drop-x { color: var(--muted); }
 .set-h { font-size: 11.5px; font-weight: 650; color: var(--muted); text-align: center; padding: 6px 0 2px; }
 .unit-toggle { color: var(--accent); background: none; border: 0; cursor: pointer; white-space: nowrap; }
 .set-no { width: 26px; height: 30px; border-radius: 8px; background: none; font-weight: 600; font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; justify-content: flex-start; }

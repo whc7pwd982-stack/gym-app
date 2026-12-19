@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { CATEGORY_KO, MUSCLES } from '../data/muscles';
 import { db, useSettings } from '../db';
-import { incrementFor, isPairedDumbbell, realWeight, volumeFactor } from '../lib/equipment';
+import { incrementFor, isPairedDumbbell, volumeFactor } from '../lib/equipment';
+import { dropText, liftedOf } from '../lib/drops';
 import { useExerciseMap } from '../lib/exercises';
 import { exerciseFeedback } from '../lib/feedback';
 import { workingSets } from '../lib/progression';
@@ -30,7 +31,7 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
     let sets = 0, volume = 0;
     const f = volumeFactor(e);
     for (const s of list) for (const en of s.entries) if (en.exerciseId === e.id) for (const x of workingSets(en)) {
-      sets++; volume += realWeight(e, x.weight ?? 0, settings.smithBarKg) * (x.reps ?? 0) * f;
+      sets++; volume += liftedOf(e, x, settings.smithBarKg) * f;
     }
     return { list, sets, volume: Math.round(volume) };
   }, [sessions, e, settings.smithBarKg]);
@@ -41,8 +42,8 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
   const best = series.length ? series.reduce((a, b) => (b.e1rm > a.e1rm ? b : a)) : null;
   const latest = series[series.length - 1];
 
-  const setText = (x: { weight: number | null; reps: number | null; seconds: number | null; distance: number | null }) =>
-    e.metric === 'hold' ? `${x.seconds ?? 0}초` : e.metric === 'cardio' ? `${Math.round((x.seconds ?? 0) / 60)}분` : `${x.weight ? `${fmtU(x.weight, u)}×` : ''}${x.reps ?? x.distance ?? ''}`;
+  const setText = (x: { weight: number | null; reps: number | null; seconds: number | null; distance: number | null; drops?: { weight: number | null; reps: number | null }[] }) =>
+    e.metric === 'hold' ? `${x.seconds ?? 0}초` : e.metric === 'cardio' ? `${Math.round((x.seconds ?? 0) / 60)}분` : `${x.weight ? `${fmtU(x.weight, u)}×` : ''}${x.reps ?? x.distance ?? ''}${dropText(x, u)}`;
 
   const muscles = [
     ...(Object.entries(e.primary) as [MuscleCode, number][]).map(([m, w]) => [m, w, 'p'] as const),

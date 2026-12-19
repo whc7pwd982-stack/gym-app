@@ -1,6 +1,7 @@
 import { MUSCLE_ORDER } from '../data/muscles';
 import type { Exercise, MuscleCode, Session } from '../types';
-import { realWeight, volumeFactor } from './equipment';
+import { volumeFactor } from './equipment';
+import { liftedOf } from './drops';
 import { credits } from './exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type ProgressOpts } from './progression';
 import { e1rmOf } from './strength';
@@ -103,7 +104,7 @@ export function summarize(all: Session[], map: Map<string, Exercise>, from: numb
     for (const en of s.entries) {
       const e = map.get(en.exerciseId);
       const f = volumeFactor(e);
-      for (const x of workingSets(en)) { sets++; volume += realWeight(e, x.weight ?? 0, smithBarKg) * (x.reps ?? 0) * f; }
+      for (const x of workingSets(en)) { sets++; volume += liftedOf(e, x, smithBarKg) * f; }
     }
   }
   // 기간 내 최고 e1RM이 기간 이전 최고보다 높으면 PR

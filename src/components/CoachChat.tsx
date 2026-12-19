@@ -50,6 +50,17 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
     return () => document.body.classList.remove('kb-open');
   }, [kb]);
   const open = !!kb;
+  // 키보드를 닫고 원래 화면으로 돌아올 때 아이폰이 맨 위로 올려 버리므로, 최신 대화(맨 아래)로 다시 내린다
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open) {
+      const go = () => window.scrollTo(0, document.documentElement.scrollHeight);
+      const a = requestAnimationFrame(go), b = setTimeout(go, 120), c = setTimeout(go, 350);
+      wasOpen.current = open;
+      return () => { cancelAnimationFrame(a); clearTimeout(b); clearTimeout(c); };
+    }
+    wasOpen.current = open;
+  }, [open]);
   // 대화 화면이 떠 있는 동안 표시 → 진행 팝업(코치 답변) 숨김
   useEffect(() => { document.body.classList.add('on-coach'); return () => document.body.classList.remove('on-coach'); }, []);
 

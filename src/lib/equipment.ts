@@ -22,7 +22,7 @@ export function equipType(e: Exercise): EquipType {
 
 export const EQUIP_KO: Record<EquipType, string> = { plate: '바벨·원판', dumbbell: '덤벨', machine: '머신', cable: '케이블' };
 
-type EquipSettings = Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
+export type EquipSettings = Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
 
 /** 봉을 골라 쓸 수 있는 종목(바벨·EZ바 종목. 원판 머신·스미스는 제외) */
 export function canChooseBar(e: Exercise) {

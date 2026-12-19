@@ -40,8 +40,12 @@ export async function writeBackToRoutine(s: Session) {
   return writeBackWith(s, { addNew: false });
 }
 
-const planFrom = (en: SessionEntry): PlanSet[] => en.sets.filter((x) => x.done && !x.warmup).map((x) => ({ weight: x.weight, reps: x.reps, seconds: x.seconds, distance: x.distance }));
-const samePlan = (a: PlanSet[], b: PlanSet[]) => a.length === b.length && a.every((x, i) => (x.weight ?? null) === (b[i].weight ?? null) && (x.reps ?? null) === (b[i].reps ?? null) && (x.seconds ?? null) === (b[i].seconds ?? null) && (x.distance ?? null) === (b[i].distance ?? null));
+const planFrom = (en: SessionEntry): PlanSet[] => en.sets.filter((x) => x.done && !x.warmup).map((x) => {
+  const drops = (x.drops ?? []).filter((d) => d.weight != null || d.reps != null);
+  return { weight: x.weight, reps: x.reps, seconds: x.seconds, distance: x.distance, ...(drops.length ? { drops: drops.map((d) => ({ ...d })) } : {}) };
+});
+const dropsKey = (x: PlanSet) => JSON.stringify((x.drops ?? []).map((d) => [d.weight ?? null, d.reps ?? null]));
+const samePlan = (a: PlanSet[], b: PlanSet[]) => a.length === b.length && a.every((x, i) => (x.weight ?? null) === (b[i].weight ?? null) && (x.reps ?? null) === (b[i].reps ?? null) && (x.seconds ?? null) === (b[i].seconds ?? null) && (x.distance ?? null) === (b[i].distance ?? null) && dropsKey(x) === dropsKey(b[i]));
 
 /** 이 기록이 루틴에 정해 둔 값과 다른지(바뀐 종목 수, 루틴에 없던 새 종목 수) */
 export async function diffWithRoutine(s: Session) {

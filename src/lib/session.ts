@@ -1,5 +1,6 @@
 import type { Exercise, Routine, Session, SessionEntry, SetLog } from '../types';
-import { realWeight, volumeFactor } from './equipment';
+import { volumeFactor } from './equipment';
+import { liftedOf } from './drops';
 import { BUILTIN, defaultRest } from './exercises';
 import { makeItem, planOf, uid } from './routines';
 
@@ -15,7 +16,7 @@ export function draftLog(day: number, r: Routine | null): Session {
   const entries: SessionEntry[] = (r?.items ?? []).map((it) => ({
     uid: uid(), exerciseId: it.exerciseId, repMin: it.repMin, repMax: it.repMax, restSec: it.restSec, group: it.group,
     sets: planOf(it).map((p) => {
-      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null };
+      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null, drops: p.drops?.length ? p.drops.map((d) => ({ ...d })) : undefined };
       x.done = isFilled(x);
       return x;
     }),
@@ -43,7 +44,7 @@ export function sessionStats(s: Session, map: Map<string, Exercise> = BUILTIN_MA
   for (const en of s.entries) {
     const e = map.get(en.exerciseId);
     const f = volumeFactor(e);
-    for (const x of en.sets) if (x.done && !x.warmup) { sets++; volume += realWeight(e, x.weight ?? 0, smithBarKg) * (x.reps ?? 0) * f; ex.add(en.exerciseId); }
+    for (const x of en.sets) if (x.done && !x.warmup) { sets++; volume += liftedOf(e, x, smithBarKg) * f; ex.add(en.exerciseId); }
   }
   return { sets, volume: Math.round(volume), exercises: ex.size };
 }

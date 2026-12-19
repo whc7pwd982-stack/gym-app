@@ -8,9 +8,10 @@ import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, is
 import { diffWithRoutine, move, uid, writeBackWith } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup, type SsInfo } from '../lib/superset';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
+import { nextDrop } from '../lib/drops';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
-import type { Exercise, Session, SessionEntry, SetLog } from '../types';
+import type { Exercise, Session, SessionEntry, SetLog, DropSet } from '../types';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
@@ -210,13 +211,22 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
       return n;
     }),
   }));
+  // 드롭세트: 세트마다 ↘로 그 세트 밑에 한 단씩 붙인다(무게는 25% 내린 값으로 자동)
+  const canDrop = m === 'weight_reps';
+  const addDrop = (i: number) => onChange((e) => ({ ...e, sets: e.sets.map((x, j) => (j === i ? { ...x, drops: [...(x.drops ?? []), nextDrop(ex, settings, x)] } : x)) }));
+  const setDrop = (i: number, k: number, p: Partial<DropSet>) => onChange((e) => ({ ...e, sets: e.sets.map((x, j) => (j === i ? { ...x, drops: (x.drops ?? []).map((d, l) => (l === k ? { ...d, ...p } : d)) } : x)) }));
+  const removeDrop = (i: number, k: number) => onChange((e) => ({ ...e, sets: e.sets.map((x, j) => {
+    if (j !== i) return x;
+    const drops = (x.drops ?? []).filter((_, l) => l !== k);
+    return { ...x, drops: drops.length ? drops : undefined };
+  }) }));
   const copyPrev = () => prev && onChange((e) => ({
     ...e,
-    sets: workingSets(prev.entry).map((x) => ({ ...emptySet(), weight: x.weight, reps: x.reps, rir: x.rir, seconds: x.seconds, distance: x.distance, done: isFilled(x) })),
+    sets: workingSets(prev.entry).map((x) => ({ ...emptySet(), weight: x.weight, reps: x.reps, rir: x.rir, seconds: x.seconds, distance: x.distance, done: isFilled(x), drops: x.drops?.length ? x.drops.map((d) => ({ ...d })) : undefined })),
   }));
 
   let n = 0;
-  const grid = `set-grid ${!hasW ? 'no-w' : ''}`;
+  const grid = `set-grid ${!hasW ? 'no-w' : ''} ${canDrop ? 'with-drop' : ''}`;
   return (
     <section className={`ex-card ${ss ? 'ss' : ''}`}>
       <div className="ex-head">
@@ -262,6 +272,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
         {hasW && <button className="set-h unit-toggle" onClick={toggleUnit} aria-label="이 종목 무게 단위 바꾸기">{wLabel} ⇄</button>}
         <span className="set-h">{repLabel}</span>
         <span className="set-h" style={{ textAlign: 'right' }}>{m === 'weight_reps' ? '1RM' : ''}</span>
+        {canDrop && <span />}
         {en.sets.map((x, i) => {
           if (!x.warmup) n++;
           const v = m === 'weight_reps' && x.done && !x.warmup ? e1rmOf(x) : null;
@@ -273,6 +284,19 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
             <NumCell key={`r${i}`} label={repLabel} decimal={false} value={repVal} placeholder={String(sug.reps)}
               onChange={(val) => setSet(i, m === 'hold' ? { seconds: val } : m === 'cardio' ? { seconds: val == null ? null : val * 60 } : m === 'carry' ? { distance: val } : { reps: val })} />,
             <span key={`e${i}`} className={`set-e1rm ${pr ? 'pr' : ''}`}>{v ? <>{Math.round(numU(v, u))}{pr && <span className="pr-badge">PR</span>}</> : x.done ? '–' : ''}</span>,
+            canDrop && <button key={`d${i}`} className={`drop-btn ${x.drops?.length ? 'on' : ''}`} onClick={() => addDrop(i)} aria-label={`${n}세트에 드롭 추가`}>↘</button>,
+            canDrop && !!x.drops?.length && (
+              <div key={`dr${i}`} className="drop-rows">
+                {x.drops.map((d, k) => (
+                  <div key={k} className="drop-row">
+                    <span className="drop-label">드롭</span>
+                    <NumCell label="드롭 무게" value={d.weight == null ? null : numU(d.weight, u)} placeholder="–" onChange={(val) => setDrop(i, k, { weight: val == null ? null : fromU(val, u) })} />
+                    <NumCell label="드롭 횟수" decimal={false} value={d.reps} placeholder="횟수" onChange={(val) => setDrop(i, k, { reps: val })} />
+                    <button className="icon-btn sm drop-x" onClick={() => removeDrop(i, k)} aria-label="드롭 삭제"><X size={15} /></button>
+                  </div>
+                ))}
+              </div>
+            ),
           ];
         })}
       </div>

@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
 import { fmtU, numU, unitFor } from '../lib/units';
+import { filledDrops } from '../lib/drops';
 import { workingSets } from '../lib/progression';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
@@ -96,10 +97,13 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
             const summary = ex?.metric === 'hold' ? ws2.map((y) => `${y.seconds ?? 0}초`).join(' · ')
               : sameW && ws2[0].weight ? `${fmtU(ws2[0].weight, u)}${u} × ${ws2.map((y) => y.reps ?? '').join(' · ')}`
               : ws2.map((y) => (y.weight ? `${fmtU(y.weight, u)}×${y.reps ?? ''}` : `${y.reps ?? ''}`)).join(' · ');
+            // 드롭세트는 목록에선 개수만(자세한 무게·횟수는 종목 상세에서)
+            const nDrops = ws2.reduce((a, y) => a + filledDrops(y).length, 0);
+            const summaryFull = nDrops ? `${summary} + 드롭 ${nDrops}` : summary;
             return (
               <button key={e.uid} className="list-item" onClick={() => setEditing(x)}>
                 <span className="grow list-title ellipsis">{ex?.name ?? e.exerciseId}</span>
-                <span className="small muted tnum">{summary}</span>
+                <span className="small muted tnum">{summaryFull}</span>
               </button>
             );
           })}
