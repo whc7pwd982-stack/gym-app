@@ -20,10 +20,28 @@ const BRANDS: Record<string, string[]> = {
   BSN: ['bsn', '신타', 'syntha'],
 };
 
+// 표에 없는 가게·제품 종류: 이 말이 있고 표 브랜드가 없으면 매칭 안 함
+const OTHER = ['스타벅스', '스벅', '이디야', '메가커피', '컴포즈', '빽다방', '투썸', '편의점', 'cu', 'gs25', '세븐일레븐', '이마트24', '맥도날드', '맥날', '서브웨이', '노브랜드', '프랭크', '쉐이크쉑', 'bbq', 'bhc', '교촌', '굽네', '푸라닭', '처갓집', '도시락', '김밥', '집밥'];
+
 /** 비교용: 소문자, 공백·기호 제거 (괄호 안 사이즈 표시는 남김) */
 const norm = (s: string) => s.toLowerCase().replace(/[\s·~,.&+'"-]/g, '');
 /** 메뉴 이름 비교용: 괄호 설명은 떼고 */
 const core = (s: string) => norm(s.replace(/\([^)]*\)/g, ''));
+/** 두 글자열에서 겹치는 가장 긴 연속 부분의 길이 */
+function lcs(a: string, b: string): number {
+  let best = 0;
+  const prev = new Array(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const up = prev[j];
+      prev[j] = a[i - 1] === b[j - 1] ? diag + 1 : 0;
+      if (prev[j] > best) best = prev[j];
+      diag = up;
+    }
+  }
+  return best;
+}
 /** 줄여 부르는 이름: "치킨·버거·리아" 같은 흔한 말을 뗀 것 (예: 핫크리스피치킨버거 → 핫크리스피) */
 const short = (c: string) => c.replace(/치킨|버거|리아(?=.)/g, '');
 
@@ -34,14 +52,19 @@ const short = (c: string) => c.replace(/치킨|버거|리아(?=.)/g, '');
 export function matchFoods(text: string, limit = 30): FoodRow[] {
   const t = norm(text);
   if (!t) return [];
+  // 표에 없는 다른 가게를 말했으면(스타벅스 아메리카노, 편의점 도시락 등) 표를 쓰지 않는다
+  if (!Object.values(BRANDS).flat().some((w) => t.includes(norm(w))) && OTHER.some((w) => t.includes(w))) return [];
   const brands = Object.entries(BRANDS).filter(([, ws]) => ws.some((w) => t.includes(norm(w)))).map(([b]) => b);
   const hits = ROWS.filter((r) => {
     const c = core(r.name);
     const sc = short(c);
     // 앞 단어만 말해도(예: 버거킹 "더오치" → 더오치 맥시멈2·3·원파운더) 브랜드를 말했으면 잡는다
     const first = norm(r.name.split(/[\s(]/)[0]);
-    const hit = (c.length >= 2 && t.includes(c)) || (sc.length >= 3 && sc !== c && t.includes(sc))
-      || (first.length >= 3 && first !== c && brands.includes(r.brand) && t.includes(first));
+    // 브랜드를 말 안 했으면 줄임말·앞 단어로는 안 잡는다(엉뚱한 메뉴가 끼지 않게)
+    const hit = (c.length >= 2 && t.includes(c)) || (brands.length > 0 && sc.length >= 3 && sc !== c && t.includes(sc))
+      || (first.length >= 3 && first !== c && brands.includes(r.brand) && t.includes(first))
+      // 이름 대부분(70% 이상, 5글자 이상)이 그대로 들어 있으면(예: "모짜렐라인더버거" → 모짜렐라 인 더 버거 베이컨)
+      || (c.length >= 6 && lcs(t, c) >= Math.max(5, Math.ceil(c.length * 0.7)));
     if (!hit) return false;
     return brands.length ? brands.includes(r.brand) : c.length >= 4;
   });
