@@ -74,7 +74,6 @@ export default {
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
       // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
-      // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
       if (tools && res.status === 400 && /tool|search|grounding/i.test(res.text)) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, undefined);
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
       // 한도 종류(하루/분당) — 429 응답의 quotaId에 들어 있다
