@@ -27,6 +27,12 @@ export async function askGemini(parts: Part[], opts: Opts = {}): Promise<string>
 export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<string> {
   const cfg = await getAiConfig();
   if (!cfg) throw new Error('프로필 → AI 연결에서 서버 주소와 암호를 먼저 넣어 주세요');
+  // 검색 + 정해진 JSON 형식은 같이 못 쓰는 모델이 있어서(그러면 서버가 검색을 빼 버림),
+  // 검색할 땐 형식을 지시문으로 알려 주고 답에서 JSON만 꺼낸다 → 어떤 모델이든 검색이 된다
+  const jsonByPrompt = !!(opts.search && opts.schema);
+  const system = jsonByPrompt
+    ? `${opts.system ?? ''}\n\n출력: 필요하면 먼저 검색한 뒤, 마지막 답은 아래 JSON 스키마에 맞는 JSON 하나만 출력해(설명·코드블록 없이).\n${JSON.stringify(opts.schema)}`
+    : opts.system;
   let r: Response;
   try {
     r = await fetch(cfg.url, {
@@ -36,10 +42,10 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
         contents,
         thinking: opts.thinking,
         search: opts.search || undefined,
-        systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
+        systemInstruction: system ? { parts: [{ text: system }] } : undefined,
         generationConfig: {
           temperature: opts.temperature ?? 0.4,
-          ...(opts.schema ? { responseMimeType: 'application/json', responseSchema: opts.schema } : {}),
+          ...(opts.schema && !jsonByPrompt ? { responseMimeType: 'application/json', responseSchema: opts.schema } : {}),
         },
       }),
     });
@@ -51,7 +57,12 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
   if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');
   // JSON으로 받는 요청(식단 분석 등)엔 출처를 붙이지 않는다
-  if (!opts.search || opts.schema) return text;
+  if (jsonByPrompt) {
+    const a = text.indexOf('{'), b = text.lastIndexOf('}');
+    if (a < 0 || b <= a) throw new Error('AI 답을 읽지 못했어요. 다시 해 주세요');
+    return text.slice(a, b + 1);
+  }
+  if (!opts.search) return text;
   // 검색해서 답했으면 참고한 사이트 이름을 끝에 붙인다(최대 3곳)
   const chunks: { web?: { title?: string } }[] = data?.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
   const sites = [...new Set(chunks.map((c) => c.web?.title).filter((t): t is string => !!t))].slice(0, 3);
