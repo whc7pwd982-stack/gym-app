@@ -143,6 +143,14 @@ export function ProfileTab() {
         <Row label="AI 연결" value={(ai?.value as { url?: string } | undefined)?.url ? '연결됨' : '설정 안 됨'} onClick={() => setSheet('ai')} />
         <Row label="종목 사전" value="256개" onClick={() => setSheet('dict')} />
         <Row label="아이폰에 설치" onClick={() => setSheet('install')} />
+        {/* 누르면 새 버전이 있는지 바로 확인 → 있으면 받아서 자동으로 새로고침 */}
+        <Row label="버전" value={__BUILD__} onClick={async () => {
+          const reg = await navigator.serviceWorker?.getRegistration();
+          if (!reg) { toast('지금 버전: ' + __BUILD__); return; }
+          toast('새 버전 확인 중…');
+          await reg.update().catch(() => {});
+          setTimeout(() => { if (!reg.installing && !reg.waiting) toast('최신 버전이에요'); }, 1500);
+        }} />
       </div>
 
       <div className="section-label">데이터</div>

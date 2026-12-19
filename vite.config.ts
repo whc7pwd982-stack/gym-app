@@ -1,10 +1,19 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { execSync } from 'node:child_process'
+
+// 앱 버전 표시용: 빌드한 시각(한국 시간) + 커밋 앞 7자리
+const kst = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date())
+const part = (t: string) => kst.find((p) => p.type === t)?.value ?? ''
+let sha = (process.env.GITHUB_SHA ?? '').slice(0, 7)
+if (!sha) { try { sha = execSync('git rev-parse --short=7 HEAD').toString().trim() } catch { sha = 'dev' } }
+const BUILD = `${part('year')}.${part('month')}.${part('day')} ${part('hour')}:${part('minute')} · ${sha}`
 
 // GitHub Pages는 https://<user>.github.io/gym-app/ 아래에서 서비스되므로 빌드 때만 경로를 붙인다
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/gym-app/' : '/',
+  define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
     VitePWA({
