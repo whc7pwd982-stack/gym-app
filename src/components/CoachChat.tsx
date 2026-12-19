@@ -29,13 +29,19 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
     const vv = window.visualViewport;
     const el = ta.current;
     if (!vv || !el || !touch) return;
-    let lockY = 0, until = 0, raf = 0;
     // 입력창을 누르는 순간부터 대화 화면 모드. 높이는 키보드가 올라오는 만큼 줄어든다
     const sync = () => setKb(document.activeElement === el ? { top: vv.offsetTop, height: vv.height } : null);
-    // 아이폰이 억지로 문서를 스크롤하면 바로 원래 위치로 되돌린다(키보드 올라오는 0.6초 동안)
-    const hold = () => { if (window.scrollY !== lockY) window.scrollTo(0, lockY); if (performance.now() < until) raf = requestAnimationFrame(hold); };
-    const onFocus = () => { lockY = window.scrollY; until = performance.now() + 600; cancelAnimationFrame(raf); hold(); sync(); };
-    const onBlur = () => { cancelAnimationFrame(raf); setKb(null); };
+    // 키보드가 떠 있는 동안 뒤 페이지를 통째로 고정 → 아이폰이 문서를 끌어올리거나 스크롤끼리 싸우며 떨리는 일이 없다
+    const b = document.body.style;
+    const lock = () => { const y = window.scrollY; Object.assign(b, { position: 'fixed', top: `-${y}px`, left: '0', right: '0' }); };
+    const unlock = () => {
+      if (b.position !== 'fixed') return;
+      Object.assign(b, { position: '', top: '', left: '', right: '' });
+      // 닫히면 최신 대화(맨 아래)로
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    };
+    const onFocus = () => { lock(); sync(); };
+    const onBlur = () => { setKb(null); unlock(); };
     // 탭할 때 기본 동작(스크롤하며 포커스) 대신 스크롤 없이 포커스
     const onTouchEnd = (e: TouchEvent) => { if (document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }); } };
     vv.addEventListener('resize', sync);
@@ -43,24 +49,13 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
     el.addEventListener('focus', onFocus);
     el.addEventListener('blur', onBlur);
     el.addEventListener('touchend', onTouchEnd, { passive: false });
-    return () => { cancelAnimationFrame(raf); vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focus', onFocus); el.removeEventListener('blur', onBlur); el.removeEventListener('touchend', onTouchEnd); };
+    return () => { unlock(); vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focus', onFocus); el.removeEventListener('blur', onBlur); el.removeEventListener('touchend', onTouchEnd); };
   }, [touch]);
   useEffect(() => {
     document.body.classList.toggle('kb-open', !!kb);
     return () => document.body.classList.remove('kb-open');
   }, [kb]);
   const open = !!kb;
-  // 키보드를 닫고 원래 화면으로 돌아올 때 아이폰이 맨 위로 올려 버리므로, 최신 대화(맨 아래)로 다시 내린다
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (wasOpen.current && !open) {
-      const go = () => window.scrollTo(0, document.documentElement.scrollHeight);
-      const a = requestAnimationFrame(go), b = setTimeout(go, 120), c = setTimeout(go, 350);
-      wasOpen.current = open;
-      return () => { cancelAnimationFrame(a); clearTimeout(b); clearTimeout(c); };
-    }
-    wasOpen.current = open;
-  }, [open]);
   // 대화 화면이 떠 있는 동안 표시 → 진행 팝업(코치 답변) 숨김
   useEffect(() => { document.body.classList.add('on-coach'); return () => document.body.classList.remove('on-coach'); }, []);
 
