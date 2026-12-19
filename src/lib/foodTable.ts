@@ -17,6 +17,7 @@ const BRANDS: Record<string, string[]> = {
   마이프로틴: ['마이프로틴', 'myprotein', '임팩트웨이'],
   옵티멈뉴트리션: ['옵티멈', '골드스탠다드', 'optimum'],
   머슬팜: ['머슬팜', '컴뱃', 'musclepharm'],
+  BSN: ['bsn', '신타', 'syntha'],
 };
 
 /** 비교용: 소문자, 공백·기호 제거 (괄호 안 사이즈 표시는 남김) */
@@ -37,6 +38,11 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
     if (c.length < 2 || !t.includes(c)) return false;
     return brands.length ? brands.includes(r.brand) : c.length >= 4;
   });
+  // 브랜드만 말하고 메뉴 이름이 안 맞으면(예: "syntha-6"), 제품이 적은 브랜드(보충제)는 전부 넘긴다
+  for (const b of brands) {
+    const all = ROWS.filter((r) => r.brand === b);
+    if (all.length <= 3 && !hits.some((h) => h.brand === b)) hits.push(...all);
+  }
   // 같은 이름이 여러 개면(예: 콜라 M/L) 다 넘기고, 긴 이름(더 구체적인 것) 먼저
   hits.sort((a, b) => core(b.name).length - core(a.name).length);
   return hits.slice(0, limit);
