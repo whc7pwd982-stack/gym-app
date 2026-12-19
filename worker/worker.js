@@ -13,6 +13,10 @@
 // 맨 뒤 latest는 Google이 항상 그때의 최신 Flash-Lite로 연결 → 앞 모델들이 종료돼도 계속 동작
 // (2.5 Flash는 2026-12 기준 신규 사용자에게 종료돼 뺌)
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+// 무료 키의 Google 검색은 Gemini 2.x에서만 된다(3.x는 0회). 검색 요청은 이 모델들로 먼저 보내고,
+// 안 되면(종료 404·한도 429) 위 3.x 모델로 검색 없이 답한다
+// 2026-12 확인: 이 키에선 2.x가 전부 종료(404) → 지금은 비워 둠(검색 없이 답함). 검색 되는 모델이 생기면 여기에 넣기
+const SEARCH_MODELS = [];
 const ORIGINS = ['https://whc7pwd982-stack.github.io', 'http://localhost:5173'];
 
 export default {
@@ -44,12 +48,12 @@ export default {
     const now = Date.now();
     const order = [...models.filter((m) => !(cool.get(m) > now)), ...models.filter((m) => cool.get(m) > now)];
     const RETRY = new Set([404, 429, 500, 503, 504]);
-    // 코치 질문은 Google 검색을 붙여서 모델이 필요할 때 찾아보고 답하게
-    // 검색 한도가 찼으면 한동안(1시간) 검색 없이 → 답은 계속 받는다
-    const noSearch = globalThis.__noSearchUntil > Date.now();
-    const tools = body.search && !noSearch ? [{ google_search: {} }] : null;
-    // useTools: 생략하면 검색 포함, null이면 검색 없이 (undefined를 넘기면 기본값이 들어가 버리므로 null로)
-    const call = async (m, gc, timeout, useTools = tools) => {
+    // 검색 요청: 2.x 모델에 검색을 붙여 먼저 → 실패하면 3.x로 검색 없이. 종료된 모델(404)은 기억해 두고 건너뜀
+    const gone = (globalThis.__gone ??= new Set());
+    const tools = [{ google_search: {} }];
+    const searchFirst = body.search ? SEARCH_MODELS.filter((m) => !gone.has(m) && !(cool.get(m) > now)).map((m) => [m, true]) : [];
+    const plan = [...searchFirst, ...order.map((m) => [m, false])];
+    const call = async (m, gc, timeout, useTools) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
@@ -67,22 +71,22 @@ export default {
       }
     };
     let last = null, dayLimit = false;
-    for (const [i, m] of order.entries()) {
+    for (const [i, [m, withSearch]] of plan.entries()) {
+      const useTools = withSearch ? tools : null;
       const t0 = Date.now();
       // 생각 수준: 앱이 요청한 값(코치 질문은 low), 없으면 minimal(빠르게)
       const lv = ['minimal', 'low', 'medium'].includes(body.thinking) ? body.thinking : 'minimal';
       const thinking = m.startsWith('gemini-2') ? { thinkingBudget: { minimal: 0, low: 1024, medium: 4096 }[lv] } : { thinkingLevel: lv };
-      const timeout = i === order.length - 1 ? 40000 : lv === 'minimal' ? 12000 : 25000;
-      let res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout);
+      const timeout = i === plan.length - 1 ? 40000 : lv === 'minimal' ? 12000 : 25000;
+      let res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, useTools);
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
-      if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
-      // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
-      if (tools && res.status === 400 && /tool|search|grounding/i.test(res.text)) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, null);
-      // 검색을 붙였는데 한도(429)면 검색 한도일 가능성 → 검색 없이 한 번 더, 되면 1시간 동안 검색 끔
-      if (tools && res.status === 429) {
-        const plain = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, null);
-        if (plain.status === 200) { globalThis.__noSearchUntil = Date.now() + 60 * 60 * 1000; console.log(JSON.stringify({ searchOff: '1h' })); }
-        res = plain;
+      if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout, useTools);
+      if (res.status === 404) gone.add(m);
+      // 검색 모델이 실패하면(어떤 이유든) 다음으로 — 마지막엔 3.x가 검색 없이 답한다
+      if (withSearch && res.status !== 200) {
+        if (res.status === 429) cool.set(m, Date.now() + 30 * 60 * 1000);
+        console.log(JSON.stringify({ model: m, search: true, status: res.status, ms: Date.now() - t0, err: res.text.slice(0, 160) }));
+        continue;
       }
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
       // 한도 종류(하루/분당) — 429 응답의 quotaId에 들어 있다
@@ -90,7 +94,7 @@ export default {
       if (res.status === 429) { try { const e = JSON.parse(res.text).error; quota = [(e.details ?? []).flatMap((d) => d.violations ?? []).map((v) => `${v.quotaId}=${v.quotaValue}`).join(','), String(e.message).replace(/^You exceeded[^.]*\.[^.]*\.?\s*For more information[^.]*\.?/, '').slice(0, 400)].join(' | '); } catch { /* 무시 */ } }
       let use;
       try { const u = JSON.parse(res.text).usageMetadata; use = u && { in: u.promptTokenCount, out: u.candidatesTokenCount, think: u.thoughtsTokenCount ?? 0 }; } catch { /* 무시 */ }
-      console.log(JSON.stringify({ model: m, search: !!tools, status: res.status, ms: Date.now() - t0, use, quota, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
+      console.log(JSON.stringify({ model: m, search: withSearch, status: res.status, ms: Date.now() - t0, use, quota, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
       // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
       if (res.status === 429) { cool.set(m, Date.now() + 10 * 60 * 1000); if (/PerDay|per day|_daily/i.test(quota ?? '')) dayLimit = true; }
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
