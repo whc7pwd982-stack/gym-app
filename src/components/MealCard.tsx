@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Camera, Image as ImageIcon, Loader2, Pencil, Plus, Trash2, Utensils, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { db } from '../db';
+import { foodTableText, matchFoods, type FoodRow } from '../lib/foodTable';
 import { askGemini, imageToBase64 } from '../lib/ai';
 import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
@@ -39,6 +40,7 @@ const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 메모)�
 - 메모에 "반", "2개", "3명이서 나눔" 같은 양 정보가 있으면 그만큼 곱하거나 나눠.
 - 숫자가 흐려서 안 읽히는 칸만 일반 값으로 채워.
 제품·브랜드 음식
+- 메시지에 [공식 영양정보표]가 붙어 있으면 그 메뉴는 표의 값이 최우선이야(검색·짐작보다 먼저).
 - 사진(포장·로고)이나 메모에 제품명·브랜드·프랜차이즈 메뉴가 있으면(예: CU 도시락, 맘스터치 싸이버거, 스타벅스 라떼, 프로틴바) Google 검색으로 공식 영양정보를 찾아서 그 값을 써.
 - 검색은 이 경우(제품명·브랜드·프랜차이즈)에만 해. 집밥·식당 일반 음식, 성분표가 보이는 사진은 검색하지 마(무료 검색 횟수가 적어).
 - 세트 메뉴는 구성품을 각각 항목으로 나눠서 따로 찾아(버거, 사이드, 음료). 제로 음료는 0~5kcal.
@@ -98,12 +100,23 @@ export function MealCard({ day }: { day: number }) {
     setAsking(false); setPhoto(null); setNote('');
     toast('AI가 분석 중이에요. 다른 화면에 가도 돼요');
     runJob({ kind: 'meal', label: 'AI 식단 분석', date, thumb }, async () => {
-      const parts = [
-        ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
-        { text: memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.' },
-      ];
-      const text = await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2, search: true });
-      const r = parseJson(text) as { title: string; items: MealItem[] };
+      // 프랜차이즈·보충제는 앱에 넣어 둔 공식 영양정보표를 먼저 붙인다(메모에 이름이 있으면)
+      const ask = async (rows: FoodRow[]) => {
+        const table = foodTableText(rows);
+        const parts = [
+          ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
+          { text: `${memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.'}${table ? `\n\n${table}` : ''}` },
+        ];
+        return parseJson(await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2, search: true })) as { title: string; items: MealItem[] };
+      };
+      const first = matchFoods(memo);
+      let r = await ask(first);
+      // 사진만 보고 AI가 "맘스터치 싸이버거"처럼 알아낸 경우 → 표에 있는 메뉴면 그 값으로 한 번 더
+      if (r.items?.length) {
+        const seen = new Set(first.map((x) => x.brand + x.name));
+        const more = matchFoods(`${memo} ${r.title} ${r.items.map((i) => `${i.name} ${i.amount ?? ''}`).join(' ')}`);
+        if (more.some((x) => !seen.has(x.brand + x.name))) r = await ask(more);
+      }
       if (!r.items?.length) throw new Error('음식을 찾지 못했어요. 메모로 설명을 더해 보세요');
       const items = r.items.map(roundItem);
       await db.meals.add({ date, time, title: r.title || '식사', items, thumb });
