@@ -55,6 +55,8 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
   // 표에 없는 다른 가게를 말했으면(스타벅스 아메리카노, 편의점 도시락 등) 표를 쓰지 않는다
   if (!Object.values(BRANDS).flat().some((w) => t.includes(norm(w))) && OTHER.some((w) => t.includes(w))) return [];
   const brands = Object.entries(BRANDS).filter(([, ws]) => ws.some((w) => t.includes(norm(w)))).map(([b]) => b);
+  // 말한 단어(3글자 이상)로 시작하는 메뉴도(예: 버거킹 "몬스터" → 몬스터와퍼, 몬스터X)
+  const words = text.split(/[\s,·/]+/).map(norm).filter((w) => w.length >= 2 && !['세트', '라지세트', '단품', '버거'].includes(w));
   const hits = ROWS.filter((r) => {
     const c = core(r.name);
     const sc = short(c);
@@ -63,6 +65,7 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
     // 브랜드를 말 안 했으면 줄임말·앞 단어로는 안 잡는다(엉뚱한 메뉴가 끼지 않게)
     const hit = (c.length >= 2 && t.includes(c)) || (brands.length > 0 && sc.length >= 3 && sc !== c && t.includes(sc))
       || (first.length >= 3 && first !== c && brands.includes(r.brand) && t.includes(first))
+      || (brands.includes(r.brand) && words.some((w) => c.startsWith(w)))
       // 이름 대부분(70% 이상, 5글자 이상)이 그대로 들어 있으면(예: "모짜렐라인더버거" → 모짜렐라 인 더 버거 베이컨)
       || (c.length >= 6 && lcs(t, c) >= Math.max(5, Math.ceil(c.length * 0.7)));
     if (!hit) return false;
