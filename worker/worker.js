@@ -45,7 +45,10 @@ export default {
     const order = [...models.filter((m) => !(cool.get(m) > now)), ...models.filter((m) => cool.get(m) > now)];
     const RETRY = new Set([404, 429, 500, 503, 504]);
     // 코치 질문은 Google 검색을 붙여서 모델이 필요할 때 찾아보고 답하게
-    const tools = body.search ? [{ google_search: {} }] : undefined;
+    // 검색 한도가 찼으면 한동안(1시간) 검색 없이 → 답은 계속 받는다
+    const noSearch = globalThis.__noSearchUntil > Date.now();
+    const tools = body.search && !noSearch ? [{ google_search: {} }] : null;
+    // useTools: 생략하면 검색 포함, null이면 검색 없이 (undefined를 넘기면 기본값이 들어가 버리므로 null로)
     const call = async (m, gc, timeout, useTools = tools) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
@@ -53,7 +56,7 @@ export default {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-          body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction, tools: useTools }),
+          body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction, tools: useTools ?? undefined }),
           signal: ctrl.signal,
         });
         return { status: r.status, text: await r.text() };
@@ -74,7 +77,13 @@ export default {
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
       // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
-      if (tools && res.status === 400 && /tool|search|grounding/i.test(res.text)) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, undefined);
+      if (tools && res.status === 400 && /tool|search|grounding/i.test(res.text)) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, null);
+      // 검색을 붙였는데 한도(429)면 검색 한도일 가능성 → 검색 없이 한 번 더, 되면 1시간 동안 검색 끔
+      if (tools && res.status === 429) {
+        const plain = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, null);
+        if (plain.status === 200) { globalThis.__noSearchUntil = Date.now() + 60 * 60 * 1000; console.log(JSON.stringify({ searchOff: '1h' })); }
+        res = plain;
+      }
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
       // 한도 종류(하루/분당) — 429 응답의 quotaId에 들어 있다
       let quota;
