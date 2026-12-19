@@ -468,7 +468,12 @@ select.cell { font-size: 16px; }
 
 /* ───────── AI 코치 채팅 ───────── */
 .chat-page { padding-bottom: 110px; }
-.chat-top { margin-bottom: 14px; min-height: 20px; }
+.chat-page.no-quick { padding-bottom: 70px; }
+.chat-top { margin-bottom: 14px; min-height: 34px; }
+/* 스크롤해서 머리줄이 안 보이면 맨 위에 뜨는 줄(나가기·새 대화) */
+.chat-float { position: fixed; top: 0; left: 0; right: 0; z-index: 20; padding-top: env(safe-area-inset-top); background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); animation: chat-float-in .15s; }
+@keyframes chat-float-in { from { opacity: 0; transform: translateY(-6px); } }
+.chat-float-inner { max-width: 600px; margin: 0 auto; padding: 6px 16px; min-height: 46px; }
 /* 키보드 열림: 보이는 영역에 고정(위치·높이는 JS가 visualViewport로 맞춤) */
 .chat-page.kb { position: fixed; left: 0; right: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 10px) 0 0; max-width: 600px; margin: 0 auto; }
 .chat-page.kb .chat-top { padding: 0 16px; margin-bottom: 8px; }

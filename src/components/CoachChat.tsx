@@ -70,6 +70,31 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   // 키보드 모드에선 대화 칸 안에서 맨 아래로
   useEffect(() => { const el = body.current; if (open && el) el.scrollTop = el.scrollHeight; }, [open, msgs.length, busy, kb?.height]);
 
+  // 위쪽 머리줄이 스크롤로 사라지면, 화면 맨 위에 같은 버튼(나가기·새 대화)을 띄운다 → 긴 대화에서도 바로 나갈 수 있게
+  const topRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting), { threshold: 0 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const newChat = () => { if (confirm('지금 대화를 지우고 새 대화를 시작할까요?')) { clearChat(); window.scrollTo(0, 0); } };
+  const exit = () => { ta.current?.blur(); onExit?.(); };
+  const head = (
+    <>
+      <span className="row" style={{ gap: 2 }}>
+        {onExit && <button className="icon-btn sm" aria-label="나가기" onMouseDown={(e) => e.preventDefault()} onClick={exit}><ChevronLeft size={22} /></button>}
+        <span className="bold">AI 코치</span>
+      </span>
+      <span className="row" style={{ gap: 16 }}>
+        {msgs.length > 0 && !busy && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={newChat}>새 대화</button>}
+        {open && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => ta.current?.blur()}>완료</button>}
+      </span>
+    </>
+  );
+
   const send = (text: string) => {
     if (!text.trim() || busy) return;
     setQ('');
@@ -77,12 +102,9 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   };
 
   return (
-    <div className={`chat-page${open ? ' kb' : ''}`} style={kb ? { top: kb.top, height: kb.height } : undefined}>
-      <div className="row-between chat-top">
-        {open ? <span className="row" style={{ gap: 2 }}>{onExit && <button className="icon-btn sm" aria-label="나가기" onMouseDown={(e) => e.preventDefault()} onClick={() => { ta.current?.blur(); onExit(); }}><ChevronLeft size={22} /></button>}<span className="bold">AI 코치</span></span> : <span className="tiny muted">{msgs.length > 0 ? '운동·식단·체중 기록을 보고 답해요' : ''}</span>}
-        {open && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={() => ta.current?.blur()}>완료</button>}
-        {!open && msgs.length > 0 && <button className="link" onClick={() => confirm('대화를 지우고 새로 시작할까요?') && clearChat()}>새 대화</button>}
-      </div>
+    <div className={`chat-page${open ? ' kb' : ''}${msgs.length > 0 || busy ? ' no-quick' : ''}`} style={kb ? { top: kb.top, height: kb.height } : undefined}>
+      <div className="row-between chat-top" ref={topRef}>{head}</div>
+      {stuck && !open && <div className="chat-float"><div className="row-between chat-float-inner">{head}</div></div>}
       <div className="chat-body" ref={body} onClick={() => { if (open) ta.current?.blur(); }}>
         {msgs.length === 0 && !busy && (
           <div className="chat-empty">
@@ -97,9 +119,10 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
       </div>
       <div className="chat-dock">
         <div className="chat-dock-inner">
-          <div className="chat-quick">
+          {/* 추천 질문은 새 대화(아직 아무 말도 안 했을 때)에만 */}
+          {msgs.length === 0 && !busy && <div className="chat-quick">
             {quick.map((x) => <button key={x} className="chip" disabled={busy} onClick={() => send(x)}>{x}</button>)}
-          </div>
+          </div>}
           <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(q); }}>
             <textarea ref={ta} rows={1} value={q} placeholder="코치에게 물어보기" onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(q); } }} />
