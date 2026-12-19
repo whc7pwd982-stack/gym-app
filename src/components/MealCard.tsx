@@ -21,7 +21,7 @@ const MEAL_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          name: { type: 'STRING' }, amount: { type: 'STRING', description: '먹는 부분 양, g 포함 (예: 밥 1공기 210g, 닭고기 살 120g). 성분표나 검색한 제품 정보로 계산했으면 앞에 붙여 (예: 성분표 기준 300g, 제품 정보 기준 1개 230g)' },
+          name: { type: 'STRING' }, amount: { type: 'STRING', description: '먹는 부분 양, g 포함 (예: 밥 1공기 210g, 닭고기 살 120g). 성분표나 공식 제품 정보로 계산했으면 앞에 붙여 (예: 성분표 기준 300g, 제품 정보 기준 1개 230g)' },
           kcal: { type: 'NUMBER' }, protein: { type: 'NUMBER' }, carbs: { type: 'NUMBER' }, fat: { type: 'NUMBER' },
         },
         required: ['name', 'amount', 'kcal', 'protein', 'carbs', 'fat'],
@@ -41,8 +41,8 @@ const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 메모)�
 - 숫자가 흐려서 안 읽히는 칸만 일반 값으로 채워.
 제품·브랜드 음식
 - 메시지에 [공식 영양정보표]가 붙어 있으면 그 메뉴는 표의 값이 최우선이야(검색·짐작보다 먼저).
-- 사진(포장·로고)이나 메모에 제품명·브랜드·프랜차이즈 메뉴가 있으면(예: CU 도시락, 맘스터치 싸이버거, 스타벅스 라떼, 프로틴바) Google 검색으로 공식 영양정보를 찾아서 그 값을 써.
-- 검색은 이 경우(제품명·브랜드·프랜차이즈)에만 해. 집밥·식당 일반 음식, 성분표가 보이는 사진은 검색하지 마(무료 검색 횟수가 적어).
+- 표에 없는 제품·브랜드·프랜차이즈 메뉴(예: CU 도시락, 스타벅스 라떼, 프로틴바)는 네가 아는 공식 영양정보나 비슷한 제품 값으로 추정해. 검색은 못 해.
+- 음식 이름만 있어도 절대 거절하지 마. 정보가 부족하면 가장 흔한 1인분 기준으로 추정해서 항목을 채워(양에 "추정"이라고 적기). 음식이 아닌 것만 items를 빈 배열로.
 - 세트 메뉴는 구성품을 각각 항목으로 나눠서 따로 찾아(버거, 사이드, 음료). 제로 음료는 0~5kcal.
 - 공식 영양정보는 그 값을 그대로 써. 아래 '양 추정' 규칙(뼈 무게 빼기, 1인분 나누기 등)으로 줄이지 마.
 - 못 찾으면 비슷한 일반 음식 기준으로 짐작해.
@@ -64,7 +64,7 @@ const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 메모)�
 - 음식이 아니면 items를 빈 배열로. 이름·양은 한국어로 짧게, 양에는 g을 꼭 적어.`;
 
 /** 하루 식단: 사진 찍으면 AI가 칼로리 추정 → 고쳐서 저장. 목표 칼로리·단백질과 비교 */
-/** 검색을 붙이면 가끔 ```json 으로 감싸서 오므로 { … } 부분만 꺼내서 읽는다 */
+/** 가끔 ```json 으로 감싸서 오므로 { … } 부분만 꺼내서 읽는다 */
 function parseJson(t: string) {
   try { return JSON.parse(t); } catch { /* 아래에서 다시 */ }
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -107,15 +107,22 @@ export function MealCard({ day }: { day: number }) {
           ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
           { text: `${memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.'}${table ? `\n\n${table}` : ''}` },
         ];
-        return parseJson(await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2, search: true })) as { title: string; items: MealItem[] };
+        return parseJson(await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2 })) as { title: string; items: MealItem[] };
       };
+      // (검색은 서버에서 꺼져 있다. 검색 모드로 부르면 답 형식이 강제되지 않아 가끔 음식 목록이 빠진 채 와서 끔)
       const first = matchFoods(memo);
       let r = await ask(first);
-      // 사진만 보고 AI가 "맘스터치 싸이버거"처럼 알아낸 경우 → 표에 있는 메뉴면 그 값으로 한 번 더
+      // 표를 붙였는데 빈 답이면, 표 없이 한 번 더(표 때문에 헷갈렸을 수 있음)
+      if (!r.items?.length && first.length) r = await ask([]);
+      // 사진만 보고 AI가 "맘스터치 싸이버거"처럼 알아낸 경우 → 표에 있는 메뉴면 그 값으로 한 번 더.
+      // 두 번째 답이 비거나 실패하면 첫 답을 그대로 쓴다
       if (r.items?.length) {
         const seen = new Set(first.map((x) => x.brand + x.name));
         const more = matchFoods(`${memo} ${r.title} ${r.items.map((i) => `${i.name} ${i.amount ?? ''}`).join(' ')}`);
-        if (more.some((x) => !seen.has(x.brand + x.name))) r = await ask(more);
+        if (more.some((x) => !seen.has(x.brand + x.name))) {
+          const r2 = await ask(more).catch(() => null);
+          if (r2?.items?.length) r = r2;
+        }
       }
       if (!r.items?.length) throw new Error('음식을 찾지 못했어요. 메모로 설명을 더해 보세요');
       const items = r.items.map(roundItem);

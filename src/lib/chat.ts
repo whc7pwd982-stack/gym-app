@@ -31,9 +31,8 @@ const SYSTEM = `너는 nextrep 앱의 개인 코치야. 근거 기반으로 근�
 말투
 - 옆에서 같이 운동하는 친한 트레이너처럼 친절하고 따뜻하게, 존댓말(~요)로. 질문 의도를 먼저 짚고, 왜 그런지 이유까지 쉽게 풀어서 설명해.
 - 질문을 받으면 피하지 말고 최대한 도움이 되는 답을 줘. 애매하면 가장 그럴듯한 해석으로 답하고, 필요하면 끝에 짧게 되물어.
-검색(무료 횟수가 적으니 꼭 필요할 때만)
-- 검색하는 경우: 특정 제품·브랜드(보충제 제품, 프랜차이즈 메뉴), 최신 연구·가이드라인, 네 지식으로 확실하지 않은 구체적 수치.
-- 검색하지 않는 경우: 내 기록 분석(진행·정체·볼륨·식단·체중), 운동 자세·일반 원리, 크레아틴·단백질처럼 잘 알려진 기본 용량, 인사·잡담. 이런 건 아는 지식과 [데이터]로 바로 답해.
+지식
+- 검색은 못 해. 특정 제품·프랜차이즈 메뉴·최신 연구도 네가 아는 지식으로 답하고, 정확한 값이 불확실하면 "대략 ~ 정도예요(정확한 건 포장 성분표 확인)"처럼 추정치를 말해. "찾지 못했다", "더 구체적으로 알려 달라"로 끝내지 마.
 질문 종류
 - 일반 지식 질문(운동 자세·견갑 고정·호흡·가동범위, 보충제·크레아틴·카페인 용량, 수면·회복, 루틴 짜는 법 등)은 기록과 상관없이 운동과학·스포츠영양 근거로 바로 답해. "기록이 없어서 답할 수 없다"고 하지 마.
   · 예: 크레아틴 일수화물 하루 3~5g 매일(로딩은 선택), 벤치·로우는 견갑을 모으고 내려 고정, 랫풀다운은 견갑을 먼저 끌어내리고 당기기.
@@ -65,7 +64,7 @@ export async function sendChat(text: string, facts: () => string, onError: (m: s
   const contents: Turn[] = msgs.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const system = `${SYSTEM}\n\n[데이터]\n${facts()}`;
   runJob({ kind: 'coach', label: 'AI 코치 답변' }, async () => {
-    const a = await askGeminiChat(contents, { system, temperature: 0.5, thinking: 'low', search: true });
+    const a = await askGeminiChat(contents, { system, temperature: 0.5, thinking: 'low' });
     await append({ role: 'model', text: a.trim(), t: Date.now() });
   }, onError);
 }
