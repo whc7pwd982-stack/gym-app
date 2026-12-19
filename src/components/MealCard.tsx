@@ -20,7 +20,7 @@ const MEAL_SCHEMA = {
       items: {
         type: 'OBJECT',
         properties: {
-          name: { type: 'STRING' }, amount: { type: 'STRING', description: '먹는 부분 양, g 포함 (예: 밥 1공기 210g, 닭고기 살 120g)' },
+          name: { type: 'STRING' }, amount: { type: 'STRING', description: '먹는 부분 양, g 포함 (예: 밥 1공기 210g, 닭고기 살 120g). 성분표나 검색한 제품 정보로 계산했으면 앞에 붙여 (예: 성분표 기준 300g, 제품 정보 기준 1개 230g)' },
           kcal: { type: 'NUMBER' }, protein: { type: 'NUMBER' }, carbs: { type: 'NUMBER' }, fat: { type: 'NUMBER' },
         },
         required: ['name', 'amount', 'kcal', 'protein', 'carbs', 'fat'],
@@ -31,7 +31,17 @@ const MEAL_SCHEMA = {
 };
 
 const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 메모)을 보고 음식별로 "실제로 먹는 부분"의 양을 추정하고 칼로리(kcal), 단백질·탄수화물·지방(g)을 계산해.
-양 추정
+성분표가 보이면(가장 우선)
+- 포장지 영양성분표가 사진에 보이면 짐작하지 말고 표에 적힌 숫자를 그대로 써.
+- 먼저 기준을 확인해: "100g당", "1회 제공량(OOg)당", "총 내용량(OOg)당". 그다음 실제 먹은 양에 맞춰 환산해.
+  · 예: 100g당 250kcal, 총 내용량 300g, 메모 없음 → 한 봉지를 다 먹은 걸로 750kcal.
+  · 예: 1회 제공량 30g당 150kcal, 총 90g(3회분), 메모 "반 먹음" → 45g, 225kcal.
+- 메모에 "반", "2개", "3명이서 나눔" 같은 양 정보가 있으면 그만큼 곱하거나 나눠.
+- 숫자가 흐려서 안 읽히는 칸만 일반 값으로 채워.
+제품·브랜드 음식
+- 사진(포장·로고)이나 메모에 제품명·브랜드·프랜차이즈 메뉴가 있으면(예: CU 도시락, 맘스터치 싸이버거, 스타벅스 라떼, 프로틴바) Google 검색으로 공식 영양정보를 찾아서 그 값을 써.
+- 못 찾으면 비슷한 일반 음식 기준으로 짐작해.
+양 추정(성분표·제품 정보가 없을 때)
 - 식품의약품안전처 식품영양성분 DB의 한국 음식 1인분(1회 제공량) 값을 기준으로 삼아. 일부러 넉넉하게도, 적게도 잡지 말고 가장 그럴듯한 값으로.
 - 뼈·껍데기·국물 속 건더기 아닌 부분은 빼고 먹는 살코기 무게로 계산해. 뼈 있는 고기(닭볶음탕, 갈비, 감자탕, 치킨 등)는 보이는 무게의 절반 정도만 살코기야.
 - 찌개·탕·전골·볶음처럼 냄비나 큰 접시에 나와 여럿이 나눠 먹는 음식은 1인분만 계산해. 메모에 몇 명이 먹었는지 있으면 나눠.
@@ -49,6 +59,14 @@ const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 메모)�
 - 음식이 아니면 items를 빈 배열로. 이름·양은 한국어로 짧게, 양에는 g을 꼭 적어.`;
 
 /** 하루 식단: 사진 찍으면 AI가 칼로리 추정 → 고쳐서 저장. 목표 칼로리·단백질과 비교 */
+/** 검색을 붙이면 가끔 ```json 으로 감싸서 오므로 { … } 부분만 꺼내서 읽는다 */
+function parseJson(t: string) {
+  try { return JSON.parse(t); } catch { /* 아래에서 다시 */ }
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('AI 답을 읽지 못했어요. 다시 해 주세요');
+  return JSON.parse(t.slice(a, b + 1));
+}
+
 export function MealCard({ day }: { day: number }) {
   const key = dateKey(day);
   const meals = useLiveQuery(() => db.meals.where('date').equals(key).sortBy('time'), [key], []);
@@ -81,8 +99,8 @@ export function MealCard({ day }: { day: number }) {
         ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
         { text: memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.' },
       ];
-      const text = await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2 });
-      const r = JSON.parse(text) as { title: string; items: MealItem[] };
+      const text = await askGemini(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2, search: true });
+      const r = parseJson(text) as { title: string; items: MealItem[] };
       if (!r.items?.length) throw new Error('음식을 찾지 못했어요. 메모로 설명을 더해 보세요');
       const items = r.items.map(roundItem);
       await db.meals.add({ date, time, title: r.title || '식사', items, thumb });

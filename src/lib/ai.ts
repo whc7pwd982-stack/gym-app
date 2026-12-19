@@ -50,7 +50,8 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   if (!r.ok) throw new Error(data?.error?.message ?? data?.error ?? `AI 서버 오류 (${r.status})`);
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
   if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');
-  if (!opts.search) return text;
+  // JSON으로 받는 요청(식단 분석 등)엔 출처를 붙이지 않는다
+  if (!opts.search || opts.schema) return text;
   // 검색해서 답했으면 참고한 사이트 이름을 끝에 붙인다(최대 3곳)
   const chunks: { web?: { title?: string } }[] = data?.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
   const sites = [...new Set(chunks.map((c) => c.web?.title).filter((t): t is string => !!t))].slice(0, 3);
