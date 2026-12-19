@@ -95,11 +95,12 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
     if (!hit || (other && !OTHER.some((w) => c.includes(w) && t.includes(c)))) return false;
     // 브랜드를 썼으면 그 브랜드만. 메뉴 말로 알아본 브랜드면 그 브랜드 + 공식 이름이 통째로 들어간 다른 메뉴도
     if (said.length) return said.includes(r.brand);
-    return brands.includes(r.brand) || (c.length >= 4 && t.includes(c));
+    // (콜라·제로콜라처럼 어느 브랜드에나 있는 흔한 이름으로는 다른 브랜드 표를 끌어오지 않는다)
+    return brands.includes(r.brand) || (c.length >= 4 && t.includes(c) && !(brands.length && GENERIC.has(c)));
   });
   // "세트"면 그 브랜드 세트에 기본으로 들어가는 사이드·음료도 같이(사이즈 고르기는 AI가)
   if (t.includes('세트')) {
-    const SET: Record<string, string[]> = { 맘스터치: ['케이준양념감자(중)', '콜라', '제로콜라'], 롯데리아: ['포테이토', '콜라', '제로슈거콜라'], KFC: ['프렌치프라이(M)', '콜라(M)', '콜라제로(M)'] };
+    const SET: Record<string, string[]> = { 맘스터치: ['케이준양념감자(중)', '콜라', '제로콜라'], 롯데리아: ['포테이토', '콜라', '제로슈거콜라'], KFC: ['프렌치프라이(M)', '콜라(M)', '콜라제로(M)'], 버거킹: ['프렌치프라이(R, 세트 기본, 추정: 공식표에 없음)', '콜라(R, 세트 기본, 추정: 공식표에 없음)', '제로콜라(R, 추정)'] };
     for (const b of brands) for (const n of SET[b] ?? []) {
       const r = ROWS.find((x) => x.brand === b && x.name === n);
       if (r && !hits.includes(r)) hits.push(r);
@@ -125,5 +126,5 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
 export function foodTableText(rows: FoodRow[]): string {
   if (!rows.length) return '';
   const lines = rows.map((r) => `${r.brand} ${r.name}|${r.g}|${r.kcal}|${r.protein}|${r.sugar}`);
-  return `[공식 영양정보표 — 줄 형식: 브랜드 메뉴|중량g|kcal|단백질g|당류g. 브랜드 메뉴판 전체가 올 수 있으니, 먹은 메뉴와 같은 메뉴(별명·줄임말이면 가장 가까운 공식 메뉴)를 골라 그 값을 그대로 써. 표에 정말 없는 메뉴만 직접 추정. 탄수화물·지방은 표에 없으니 kcal·단백질·당류에 맞게 채워(탄수×4+지방×9 = kcal−단백질×4). "100g당"인 치킨은 먹은 무게로 환산. 사이즈(M/L, 중/대, 조각 수)가 맞는 줄을 골라.]\n${lines.join('\n')}`;
+  return `[공식 영양정보표 — 줄 형식: 브랜드 메뉴|중량g|kcal|단백질g|당류g. 브랜드 메뉴판 전체가 올 수 있으니, 먹은 메뉴와 같은 메뉴(별명·줄임말이면 가장 가까운 공식 메뉴)를 골라 그 값을 그대로 써. 표에 정말 없는 메뉴만 직접 추정. 탄수화물·지방은 표에 없으니 kcal·단백질·당류에 맞게 채워(탄수×4+지방×9 = kcal−단백질×4). "100g당"인 치킨은 먹은 무게로 환산. 사이즈(M/L, 중/대, 조각 수)가 맞는 줄을 골라. "세트"면 버거·사이드·음료를 꼭 모두 넣어: 사이드를 안 적었으면 그 브랜드의 "세트 기본" 감자(없으면 기본 감자튀김), 음료를 안 적었으면 그 브랜드 콜라. 다른 브랜드 메뉴로 채우지 마.]\n${lines.join('\n')}`;
 }
