@@ -44,6 +44,7 @@ export function DietHistory({ target, selected, onPick }: { target: { kcal: numb
           <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} interval={mode === 'week' ? 0 : 4} />
           <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (max: number) => { const step = k === 'kcal' ? 500 : 25; return Math.ceil((Math.max(max, goal ?? 0) * 1.08) / step) * step; }]} />
           <Tooltip cursor={{ fill: 'var(--surface-2)' }} contentStyle={{ background: 'var(--surface)', border: 'none', borderRadius: 12, boxShadow: 'var(--shadow-lg)', color: 'var(--text)' }}
+            labelStyle={{ color: 'var(--text-2)' }} itemStyle={{ color: 'var(--text)' }}
             labelFormatter={(_, p) => { const t = (p?.[0]?.payload as { t?: number })?.t; return t ? `${new Date(t).getMonth() + 1}월 ${new Date(t).getDate()}일` : ''; }}
             formatter={(v) => [v == null ? '기록 없음' : `${v}${unit}`, k === 'kcal' ? '칼로리' : '단백질']} />
           {goal != null && <ReferenceLine y={goal} stroke="var(--accent)" strokeDasharray="4 3" />}
@@ -79,7 +80,7 @@ export function DietHistory({ target, selected, onPick }: { target: { kcal: numb
             {chart('kcal', target.kcal, kcalOk, 'kcal')}
             <div className="small text-2" style={{ marginTop: 6 }}>단백질</div>
             {chart('protein', target.protein, protOk, 'g')}
-            <p className="tiny muted" style={{ marginTop: 6 }}>점선 = 목표 · 초록 = 목표 맞춤(칼로리 ±10%, 단백질 95% 이상) · 막대를 누르면 그날 기록으로 이동해요</p>
+            <p className="tiny muted" style={{ marginTop: 6 }}>점선 = 목표 · 초록 = 목표 맞춤(칼로리 ±10%, 단백질 95% 이상) · 막대를 누르면 맨 위 기록이 그날로 바뀌어요</p>
           </>
         )}
       </section>

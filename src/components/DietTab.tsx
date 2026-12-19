@@ -80,7 +80,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
         </span>
       </div>
       <MealCard day={day} />
-      <DietHistory target={p.target} selected={dateKey(day)} onPick={(t) => { setDay(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+      <DietHistory target={p.target} selected={dateKey(day)} onPick={(t) => setDay(t)} />
 
       {/* ── 목표 (접기/펼치기) ── */}
       <button className="card goal-sum" onClick={() => setShowGoal((v) => !v)} aria-expanded={showGoal}>
