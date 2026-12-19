@@ -43,14 +43,16 @@ export default {
     const now = Date.now();
     const order = [...models.filter((m) => !(cool.get(m) > now)), ...models.filter((m) => cool.get(m) > now)];
     const RETRY = new Set([404, 429, 500, 503, 504]);
-    const call = async (m, gc, timeout) => {
+    // 코치 질문은 Google 검색을 붙여서 모델이 필요할 때 찾아보고 답하게
+    const tools = body.search ? [{ google_search: {} }] : undefined;
+    const call = async (m, gc, timeout, useTools = tools) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
-          body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction }),
+          body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction, tools: useTools }),
           signal: ctrl.signal,
         });
         return { status: r.status, text: await r.text() };
@@ -70,10 +72,13 @@ export default {
       let res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout);
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
+      // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
+      // 검색 한도가 찼어도 검색 없이 한 번 더(답은 받게)
+      if (tools && (res.status === 429 || (res.status === 400 && /tool|search|grounding/i.test(res.text)))) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, undefined);
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
       let use;
       try { const u = JSON.parse(res.text).usageMetadata; use = u && { in: u.promptTokenCount, out: u.candidatesTokenCount, think: u.thoughtsTokenCount ?? 0 }; } catch { /* 무시 */ }
-      console.log(JSON.stringify({ model: m, status: res.status, ms: Date.now() - t0, use, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
+      console.log(JSON.stringify({ model: m, search: !!tools, status: res.status, ms: Date.now() - t0, use, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
       // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
       if (res.status === 429) cool.set(m, Date.now() + 10 * 60 * 1000);
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);

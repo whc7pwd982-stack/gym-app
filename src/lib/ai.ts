@@ -16,7 +16,7 @@ export async function saveAiConfig(c: AiConfig | null) {
 
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 export type Turn = { role: 'user' | 'model'; parts: Part[] };
-type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium' };
+type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean };
 
 /** Gemini 호출 (중계 서버 경유). json이면 JSON 응답을 파싱해서 돌려준다 */
 export async function askGemini(parts: Part[], opts: Opts = {}): Promise<string> {
@@ -35,6 +35,7 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
       body: JSON.stringify({
         contents,
         thinking: opts.thinking,
+        search: opts.search || undefined,
         systemInstruction: opts.system ? { parts: [{ text: opts.system }] } : undefined,
         generationConfig: {
           temperature: opts.temperature ?? 0.4,
@@ -49,7 +50,11 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   if (!r.ok) throw new Error(data?.error?.message ?? data?.error ?? `AI 서버 오류 (${r.status})`);
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
   if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');
-  return text;
+  if (!opts.search) return text;
+  // 검색해서 답했으면 참고한 사이트 이름을 끝에 붙인다(최대 3곳)
+  const chunks: { web?: { title?: string } }[] = data?.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
+  const sites = [...new Set(chunks.map((c) => c.web?.title).filter((t): t is string => !!t))].slice(0, 3);
+  return sites.length ? `${text.trim()}\n\n참고: ${sites.join(' · ')}` : text;
 }
 
 /** 사진을 긴 변 maxPx로 줄여 JPEG base64로 (전송량·요금 절약) */
