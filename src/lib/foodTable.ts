@@ -38,7 +38,10 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
   const hits = ROWS.filter((r) => {
     const c = core(r.name);
     const sc = short(c);
-    const hit = (c.length >= 2 && t.includes(c)) || (sc.length >= 3 && sc !== c && t.includes(sc));
+    // 앞 단어만 말해도(예: 버거킹 "더오치" → 더오치 맥시멈2·3·원파운더) 브랜드를 말했으면 잡는다
+    const first = norm(r.name.split(/[\s(]/)[0]);
+    const hit = (c.length >= 2 && t.includes(c)) || (sc.length >= 3 && sc !== c && t.includes(sc))
+      || (first.length >= 3 && first !== c && brands.includes(r.brand) && t.includes(first));
     if (!hit) return false;
     return brands.length ? brands.includes(r.brand) : c.length >= 4;
   });
