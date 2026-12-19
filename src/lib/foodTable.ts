@@ -24,6 +24,8 @@ const BRANDS: Record<string, string[]> = {
 const norm = (s: string) => s.toLowerCase().replace(/[\s·~,.&+'"-]/g, '');
 /** 메뉴 이름 비교용: 괄호 설명은 떼고 */
 const core = (s: string) => norm(s.replace(/\([^)]*\)/g, ''));
+/** 줄여 부르는 이름: "치킨·버거·리아" 같은 흔한 말을 뗀 것 (예: 핫크리스피치킨버거 → 핫크리스피) */
+const short = (c: string) => c.replace(/치킨|버거|리아(?=.)/g, '');
 
 /**
  * 글(메모·AI가 붙인 음식 이름)에 나온 브랜드의 메뉴 중, 이름이 글에 들어 있는 것만 골라 준다.
@@ -35,9 +37,19 @@ export function matchFoods(text: string, limit = 30): FoodRow[] {
   const brands = Object.entries(BRANDS).filter(([, ws]) => ws.some((w) => t.includes(norm(w)))).map(([b]) => b);
   const hits = ROWS.filter((r) => {
     const c = core(r.name);
-    if (c.length < 2 || !t.includes(c)) return false;
+    const sc = short(c);
+    const hit = (c.length >= 2 && t.includes(c)) || (sc.length >= 3 && sc !== c && t.includes(sc));
+    if (!hit) return false;
     return brands.length ? brands.includes(r.brand) : c.length >= 4;
   });
+  // "세트"면 그 브랜드 세트에 기본으로 들어가는 사이드·음료도 같이(사이즈 고르기는 AI가)
+  if (t.includes('세트')) {
+    const SET: Record<string, string[]> = { 맘스터치: ['케이준양념감자(중)', '콜라', '제로콜라'], 롯데리아: ['포테이토', '콜라', '제로슈거콜라'], KFC: ['프렌치프라이(M)', '콜라(M)', '콜라제로(M)'] };
+    for (const b of brands) for (const n of SET[b] ?? []) {
+      const r = ROWS.find((x) => x.brand === b && x.name === n);
+      if (r && !hits.includes(r)) hits.push(r);
+    }
+  }
   // 브랜드만 말하고 메뉴 이름이 안 맞으면(예: "syntha-6"), 제품이 적은 브랜드(보충제)는 전부 넘긴다
   for (const b of brands) {
     const all = ROWS.filter((r) => r.brand === b);
