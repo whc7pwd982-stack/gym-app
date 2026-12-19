@@ -11,7 +11,8 @@
 // 무료 키로 실제로 잘 답하는 모델만: 3.5 Flash-Lite → 3.1 Flash-Lite → 2.5 Flash
 // (3.5·3.7·3.8 Flash는 무료 한도 초과, 3.6 Flash는 자주 붐빔)
 // 맨 뒤 latest는 Google이 항상 그때의 최신 Flash-Lite로 연결 → 앞 모델들이 종료돼도 계속 동작
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-flash-lite-latest'];
+// (2.5 Flash는 2026-12 기준 신규 사용자에게 종료돼 뺌)
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
 const ORIGINS = ['https://whc7pwd982-stack.github.io', 'http://localhost:5173'];
 
 export default {
@@ -62,7 +63,7 @@ export default {
         clearTimeout(timer);
       }
     };
-    let last = null;
+    let last = null, dayLimit = false;
     for (const [i, m] of order.entries()) {
       const t0 = Date.now();
       // 생각 수준: 앱이 요청한 값(코치 질문은 low), 없으면 minimal(빠르게)
@@ -73,14 +74,17 @@ export default {
       // 이 모델이 생각 설정을 모르면 설정 없이 한 번 더
       if (res.status === 400 && /thinking/i.test(res.text)) res = await call(m, body.generationConfig, timeout);
       // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
-      // 검색 한도가 찼어도 검색 없이 한 번 더(답은 받게)
-      if (tools && (res.status === 429 || (res.status === 400 && /tool|search|grounding/i.test(res.text)))) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, undefined);
+      // 이 모델이 검색 도구를 못 쓰면 검색 없이 한 번 더
+      if (tools && res.status === 400 && /tool|search|grounding/i.test(res.text)) res = await call(m, { ...(body.generationConfig ?? {}), thinkingConfig: thinking }, timeout, undefined);
       // 로그(키·암호·내용은 남기지 않음): 모델, 상태, 걸린 시간, 오류 메시지 앞부분
+      // 한도 종류(하루/분당) — 429 응답의 quotaId에 들어 있다
+      let quota;
+      if (res.status === 429) { try { const e = JSON.parse(res.text).error; quota = [(e.details ?? []).flatMap((d) => d.violations ?? []).map((v) => `${v.quotaId}=${v.quotaValue}`).join(','), String(e.message).replace(/^You exceeded[^.]*\.[^.]*\.?\s*For more information[^.]*\.?/, '').slice(0, 400)].join(' | '); } catch { /* 무시 */ } }
       let use;
       try { const u = JSON.parse(res.text).usageMetadata; use = u && { in: u.promptTokenCount, out: u.candidatesTokenCount, think: u.thoughtsTokenCount ?? 0 }; } catch { /* 무시 */ }
-      console.log(JSON.stringify({ model: m, search: !!tools, status: res.status, ms: Date.now() - t0, use, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
+      console.log(JSON.stringify({ model: m, search: !!tools, status: res.status, ms: Date.now() - t0, use, quota, err: res.status === 200 ? undefined : res.text.slice(0, 200) }));
       // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
-      if (res.status === 429) cool.set(m, Date.now() + 10 * 60 * 1000);
+      if (res.status === 429) { cool.set(m, Date.now() + 10 * 60 * 1000); if (/PerDay|per day|_daily/i.test(quota ?? '')) dayLimit = true; }
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
       // 지역 제한(홍콩 등에서 실행됐을 때)은 알아볼 수 있는 한국어로
       if (res.status === 400 && /location is not supported/i.test(res.text)) return json({ error: 'Gemini가 지금 서버 위치에서 막혔어요. 잠시 후 다시 해 주세요' }, 400);
@@ -89,7 +93,7 @@ export default {
     }
     if (last && last.status !== 404) {
       const busy = last.status === 503 || last.status === 500 || last.status === 504;
-      return json({ error: busy ? 'Gemini가 지금 붐벼요. 잠시 후 다시 해 주세요' : last.status === 429 ? 'Gemini 사용 한도에 걸렸어요. 잠시 후(또는 내일) 다시 해 주세요' : 'Gemini 오류' }, last.status);
+      return json({ error: busy ? 'Gemini가 지금 붐벼요. 잠시 후 다시 해 주세요' : last.status === 429 ? (dayLimit ? '오늘 Gemini 무료 사용량을 다 썼어요. 한국 시간 오후 5시쯤 다시 풀려요' : 'Gemini 무료 사용량이 찼어요. 1분 뒤에도 안 되면 오늘 사용량을 다 쓴 거라 한국 시간 오후 5시쯤 풀려요') : 'Gemini 오류' }, last.status);
     }
     return json({ error: '쓸 수 있는 Gemini 모델을 못 찾았어요. GEMINI_MODEL 값을 넣어 주세요' }, 502);
   },
