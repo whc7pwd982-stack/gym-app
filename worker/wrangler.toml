@@ -1,3 +1,8 @@
 name = "nextrep-ai"
 main = "worker.js"
 compatibility_date = "2026-11-01"
+
+# 한국 접속이 홍콩 데이터센터로 가면 Gemini가 "User location is not supported"로 거절한다.
+# 서버 실행 위치를 Gemini가 되는 미국(구글 us-central1 근처)으로 고정한다.
+[placement]
+region = "gcp:us-central1"

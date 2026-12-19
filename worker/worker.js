@@ -77,6 +77,8 @@ export default {
       // 한도 초과는 10분, 붐빔·시간 초과는 2분 동안 뒤로 미룬다 → 다음 요청은 바로 되는 모델부터
       if (res.status === 429) cool.set(m, Date.now() + 10 * 60 * 1000);
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
+      // 지역 제한(홍콩 등에서 실행됐을 때)은 알아볼 수 있는 한국어로
+      if (res.status === 400 && /location is not supported/i.test(res.text)) return json({ error: 'Gemini가 지금 서버 위치에서 막혔어요. 잠시 후 다시 해 주세요' }, 400);
       if (res.status === 200 || !RETRY.has(res.status)) return new Response(res.text, { status: res.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'X-Model': m } });
       last = res;
     }
