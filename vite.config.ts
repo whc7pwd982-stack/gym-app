@@ -16,6 +16,8 @@ export default defineConfig(({ command }) => ({
   define: { __BUILD__: JSON.stringify(BUILD) },
   plugins: [
     react(),
+    // 앱이 '지금 서버에 올라간 버전'을 알 수 있게 (src/lib/appUpdate.ts)
+    { name: 'version-json', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: BUILD }) }) } },
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'icon-v3.svg', 'apple-touch-icon-v3.png'],
@@ -36,7 +38,8 @@ export default defineConfig(({ command }) => ({
           { src: 'icon-v3-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,json}'] },
+      // version.json은 저장해 두면 안 됨(늘 서버 것을 봐야 함)
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,json}'], globIgnores: ['**/node_modules/**/*', 'version.json'] },
     }),
   ],
   server: { host: true, port: 5173 },

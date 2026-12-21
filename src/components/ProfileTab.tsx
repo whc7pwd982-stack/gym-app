@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { db, exportAll, importAll, saveBodyweight, saveSettings, useBodyweight, useSettings } from '../db';
+import { checkUpdate } from '../lib/appUpdate';
+import { useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { ageOf } from '../lib/nutrition';
 import type { Exercise, Goal, Level, Settings, Sex } from '../types';
@@ -83,6 +85,7 @@ export function ProfileTab() {
   const s = useSettings();
   const bw = useBodyweight();
   const ai = useLiveQuery(() => db.kv.get('ai'), []);
+  const jobs = useJobs();
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [info, setInfo] = useState<Exercise | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -143,13 +146,14 @@ export function ProfileTab() {
         <Row label="AI 연결" value={(ai?.value as { url?: string } | undefined)?.url ? '연결됨' : '설정 안 됨'} onClick={() => setSheet('ai')} />
         <Row label="종목 사전" value="256개" onClick={() => setSheet('dict')} />
         <Row label="아이폰에 설치" onClick={() => setSheet('install')} />
-        {/* 누르면 새 버전이 있는지 바로 확인 → 있으면 받아서 자동으로 새로고침 */}
+        {/* 누르면 서버의 최신 버전과 비교 → 다르면 받아서 새로고침 */}
         <Row label="버전" value={__BUILD__} onClick={async () => {
-          const reg = await navigator.serviceWorker?.getRegistration();
-          if (!reg) { toast('지금 버전: ' + __BUILD__); return; }
-          toast('새 버전 확인 중…');
-          await reg.update().catch(() => {});
-          setTimeout(() => { if (!reg.installing && !reg.waiting) toast('최신 버전이에요'); }, 1500);
+          if (jobs.length) { toast('AI 분석이 끝난 뒤에 눌러 주세요'); return; }
+          toast('새 버전 확인 중…', 4000);
+          const r = await checkUpdate(() => toast('새 버전을 받는 중이에요…', 30000));
+          if (r === 'latest') toast('최신 버전이에요');
+          if (r === 'offline') toast('확인하지 못했어요. 인터넷 연결을 확인해 주세요', 3000);
+          if (r === 'spreading') toast('새 버전이 방금 올라왔어요. 몇 분 뒤에 다시 눌러 주세요', 3500);
         }} />
       </div>
 
