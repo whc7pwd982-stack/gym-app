@@ -49,7 +49,8 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
   const ai = recRow?.value as undefined | { kcal: number; protein: number; carbs: number; fat: number; reason: string };
   const clearAi = () => { void db.kv.delete('aiDietRec'); };
 
-  const missing = [!s.sex && '성별', !s.birthYear && '출생연도', !s.heightCm && '키', !p.bw && '체중'].filter(Boolean) as string[];
+  // 인바디 기초대사량이 있으면 성별·나이·키 없이도 계산된다
+  const missing = [!p.measured && !s.sex && '성별', !p.measured && !s.birthYear && '출생연도', !p.measured && !s.heightCm && '키', !p.bw && '체중'].filter(Boolean) as string[];
   const isCustom = FIELDS.some(([k]) => p.custom[k] != null);
   const setCustom = (patch: DietTargets) => saveSettings({ ...s, dietTargets: { ...(s.dietTargets ?? {}), ...patch } });
   const setPhase = (phase: Phase) => saveSettings({ ...s, phase, dietTargets: {} });
@@ -126,6 +127,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
         {p.target.kcal != null && p.target.protein != null && p.target.carbs != null && p.target.fat != null && (
           <p className="tiny muted" style={{ marginTop: 6 }}>단백질·탄수 4kcal, 지방 9kcal로 합치면 {Math.round(p.target.protein * 4 + p.target.carbs * 4 + p.target.fat * 9).toLocaleString()}kcal · 숫자를 눌러 바꿀 수 있어요</p>
         )}
+        {p.bmr && <button className="kv kv-btn" onClick={goProfile}><span className="muted">기초대사량 ({p.measured ? `${Number(p.measured.date.slice(5, 7))}/${Number(p.measured.date.slice(8))} 인바디` : '공식으로 추정'})</span><b>{p.bmr.toLocaleString()}kcal<ChevronRight size={15} className="chev" /></b></button>}
         {p.maintenance && <div className="kv"><span className="muted">유지 칼로리 ({p.loggedDays ? `${p.weeks >= 4 ? '최근 4주' : `최근 ${Math.max(1, Math.round(p.weeks))}주`} · 주 ${p.days}회` : '주 3회 가정'})</span><b>{p.maintenance.toLocaleString()}kcal</b></div>}
         {p.perKg && <div className="kv"><span className="muted">단백질 기준</span><b>체중 × {p.perKg}g</b></div>}
         {p.range && <div className="kv"><span className="muted">권장 체중 변화</span><b>주 {fmtPct(p.range[0])} ~ {fmtPct(p.range[1])}</b></div>}
@@ -136,7 +138,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
             {p.hint.kcal !== 0 && p.target.kcal != null && <button className="btn soft sm" onClick={() => { setCustom({ kcal: p.target.kcal! + p.hint!.kcal }); toast('하루 목표 칼로리를 바꿨어요'); }}>적용</button>}
           </div>
         )}
-        <p className="tiny muted mt">기초대사량 Mifflin-St Jeor · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
+        <p className="tiny muted mt">{p.measured ? '기초대사량은 인바디 값' : '기초대사량 Mifflin-St Jeor (프로필에 인바디를 넣으면 그 값을 써요)'} · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
       </section>
 
         </>

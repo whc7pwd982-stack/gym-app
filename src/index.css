@@ -366,6 +366,12 @@ select.cell { font-size: 16px; }
 /* ───────── 자세 애니메이션 ───────── */
 
 .kv { display: flex; justify-content: space-between; padding: 10px 0; font-size: 14.5px; }
+.kv-btn { width: 100%; text-align: left; color: inherit; }
+.kv-btn b { display: inline-flex; align-items: center; gap: 2px; }
+.inbody-kcal { font-size: 28px; font-weight: 800; letter-spacing: -.02em; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.inbody-kcal small { font-size: 14px; font-weight: 650; color: var(--muted); margin-left: 3px; }
+.inbody-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.inbody-grid .wide { grid-column: 1 / -1; }
 .kv + .kv { border-top: 1px solid var(--line); }
 .kv b { font-variant-numeric: tabular-nums; }
 

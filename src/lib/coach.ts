@@ -56,8 +56,9 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
   push('프로필', [
     `성별 ${s.sex === 'male' ? '남' : s.sex === 'female' ? '여' : '모름'}, 나이 ${plan.age ?? '모름'}, 키 ${s.heightCm ?? '모름'}cm, 체중 ${bw ?? '모름'}kg`,
     `운동 경력 ${s.level === 'beginner' ? '초보' : s.level === 'intermediate' ? '중급' : '상급'}, 운동 목표 ${s.goal === 'hypertrophy' ? '근비대' : s.goal === 'strength' ? '근력' : '근비대+근력'}, 세트 강도 ${s.targetRir === 0 ? '실패까지' : '1~2개 남김'}`,
-    `식단 목표 ${PHASE_INFO[s.phase].ko}, 하루 목표 ${plan.target.kcal ?? '-'}kcal · 단백질 ${plan.target.protein ?? '-'}g · 탄수 ${plan.target.carbs ?? '-'}g · 지방 ${plan.target.fat ?? '-'}g, 유지 칼로리 ${plan.maintenance ?? '-'}kcal`,
+    `식단 목표 ${PHASE_INFO[s.phase].ko}, 하루 목표 ${plan.target.kcal ?? '-'}kcal · 단백질 ${plan.target.protein ?? '-'}g · 탄수 ${plan.target.carbs ?? '-'}g · 지방 ${plan.target.fat ?? '-'}g, 유지 칼로리 ${plan.maintenance ?? '-'}kcal (기초대사량 ${plan.bmr ?? '-'}kcal, ${plan.measured ? '인바디 측정값' : '키·체중·나이 공식'} × 활동량)`,
   ]);
+  if (plan.inbody.length) push('인바디', plan.inbody.slice(-3).map((x) => `${relDay(new Date(x.date + 'T12:00:00').getTime())}: 체중 ${x.weight ?? '-'}kg, 골격근량 ${x.muscle ?? '-'}kg, 체지방량 ${x.fatMass ?? '-'}kg, 체지방률 ${x.fatPct ?? '-'}%`));
 
   // 운동 빈도
   const w4 = done.filter((x) => x.startedAt >= now - 28 * DAY);

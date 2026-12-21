@@ -9,6 +9,8 @@ import { ageOf } from '../lib/nutrition';
 import type { Exercise, Goal, Level, Settings, Sex } from '../types';
 import { AiSettings } from './AiSettings';
 import { ExerciseInfo, ExerciseList } from './ExercisePicker';
+import { useInbody } from '../lib/inbody';
+import { InBodySheet, inbodySummary } from './InBodySheet';
 import { Sheet, toast } from './ui';
 
 function Opt<T extends string>({ value, options, onChange }: { value: T | null; options: [T, string, string?][]; onChange: (v: T) => void }) {
@@ -47,7 +49,7 @@ function NumField({ label, value, onSave, suffix, placeholder, min, max }: { lab
   );
 }
 
-type SheetKey = null | 'body' | 'level' | 'goal' | 'rir' | 'unit' | 'kg' | 'lb' | 'ai' | 'dict' | 'install';
+type SheetKey = null | 'body' | 'inbody' | 'level' | 'goal' | 'rir' | 'unit' | 'kg' | 'lb' | 'ai' | 'dict' | 'install';
 
 const LEVEL: [Level, string, string][] = [['beginner', '초보', '1년 미만'], ['intermediate', '중급', '1–3년'], ['advanced', '상급', '3년 이상']];
 const GOAL: [Goal, string, string][] = [['hypertrophy', '근육 키우기', '6–12회'], ['strength', '힘 키우기', '3–6회'], ['both', '둘 다', '5–10회']];
@@ -86,6 +88,7 @@ export function ProfileTab() {
   const bw = useBodyweight();
   const ai = useLiveQuery(() => db.kv.get('ai'), []);
   const jobs = useJobs();
+  const inbody = useInbody();
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [info, setInfo] = useState<Exercise | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -126,6 +129,10 @@ export function ProfileTab() {
         <div className="hero-big">{bw ?? '–'}<small>kg</small></div>
         <div className="hero-row"><span>{body || '성별·나이·키를 넣으면 칼로리와 단백질이 계산돼요'}</span></div>
       </button>
+
+      <div className="list" style={{ marginTop: 10 }}>
+        <Row label="인바디" value={inbodySummary(inbody)} onClick={() => setSheet('inbody')} />
+      </div>
 
       <div className="section-label">운동</div>
       <div className="list">
@@ -177,6 +184,7 @@ export function ProfileTab() {
           <p className="tiny muted mt">칼로리·단백질 목표 계산에 써요. 식단 목표(벌크업·감량 등)는 식단 탭에서 정해요.</p>
         </Sheet>
       )}
+      {sheet === 'inbody' && <InBodySheet onClose={close} />}
       {sheet === 'level' && <Pick title="운동 경력" value={s.level} options={LEVEL} onPick={(v) => set({ level: v })} onClose={close} />}
       {sheet === 'goal' && <Pick title="운동 목표" value={s.goal} options={GOAL} onPick={(v) => set({ goal: v })} onClose={close} />}
       {sheet === 'rir' && <Pick title="세트를 어디까지 하나요?" value={String(s.targetRir)} options={RIR} onPick={(v) => set({ targetRir: Number(v) })} onClose={close} />}

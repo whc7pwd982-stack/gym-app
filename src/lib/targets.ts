@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, useBodyweight, useSettings } from '../db';
+import { latestBmr, useInbody } from './inbody';
 import { activityFactor, adjustHint, ageOf, bmr, calorieTarget, macroSplit, proteinTarget, weeklyRateTarget } from './nutrition';
 
 /** 최근 2주 이상 간격의 체중 기록으로 주당 변화율(%) */
@@ -23,7 +24,10 @@ export function useDietPlan() {
   // 앱을 쓴 기간(첫 운동 기록부터, 최소 1주 · 최대 4주)으로 나눠 주당 횟수를 구한다 — 막 시작한 사람이 적게 잡히지 않게
   const weeks = first ? Math.min(4, Math.max(1, (Date.now() - first.startedAt) / (7 * 86400000))) : 4;
   const days = loggedDays ? Math.max(1, Math.round(loggedDays / weeks)) : 3;
-  const base = bmr(s, bw);
+  // 인바디로 잰 기초대사량이 있으면 그걸로, 없으면 키·체중·나이 공식으로
+  const inbody = useInbody();
+  const measured = latestBmr(inbody);
+  const base = measured?.kcal ?? bmr(s, bw);
   const maintenance = base ? Math.round(base * activityFactor(days)) : null;
   const age = ageOf(s);
   const kcal = maintenance ? calorieTarget(maintenance, s.phase, s.level) : null;
@@ -38,7 +42,7 @@ export function useDietPlan() {
   const target = { kcal: tk, protein: tp, carbs, fat };
   const range = weeklyRateTarget(s.phase, s.level);
   const actual = weeklyRate(weights);
-  return { s, bw, age, days, weeks, loggedDays, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
+  return { s, bw, age, days, weeks, loggedDays, bmr: base ? Math.round(base) : null, measured, inbody, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
 }
 
 /** 하루 목표 칼로리·단백질 (직접 정한 값 우선) */
