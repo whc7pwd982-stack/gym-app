@@ -27,6 +27,14 @@ export function saveFav(f: Pick<Meal, 'title' | 'items' | 'thumb'>, id?: string)
     return old ? all.map((x) => (x === old ? next : x)) : [...all, next];
   });
 }
+/** AI가 만든 음식 저장: 같은 이름이 있으면 덮어쓰지 않고 "이름 (2)"로 */
+export function addFav(f: Pick<Meal, 'title' | 'items' | 'thumb'>) {
+  return change((all) => {
+    let title = f.title;
+    for (let n = 2; all.some((x) => x.title === title); n++) title = `${f.title} (${n})`;
+    return [...all, { id: crypto.randomUUID(), title, items: copy(f.items), thumb: f.thumb, addedAt: Date.now(), used: 0 }];
+  });
+}
 export const removeFav = (id: string) => change((all) => all.filter((x) => x.id !== id));
 
 /** 그날 식단에 바로 기록(AI 안 거침) */

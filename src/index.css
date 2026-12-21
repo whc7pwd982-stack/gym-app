@@ -369,7 +369,8 @@ select.cell { font-size: 16px; }
 .kv + .kv { border-top: 1px solid var(--line); }
 .kv b { font-variant-numeric: tabular-nums; }
 
-.toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; z-index: 80; box-shadow: var(--shadow-lg); animation: up .3s var(--ease); white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); line-height: 1.4; }
+@keyframes toast-up { from { transform: translate(-50%, 40px); opacity: .5; } }
+.toast { position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 11px 16px; border-radius: 14px; font-weight: 650; font-size: 14px; z-index: 80; box-shadow: var(--shadow-lg); animation: toast-up .3s var(--ease); white-space: normal; text-align: center; width: max-content; max-width: calc(100vw - 32px); line-height: 1.4; }
 
 /* ───────── 슈퍼세트 ───────── */
 .ss-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; background: color-mix(in srgb, var(--accent) 12%, var(--surface)); position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 5; box-shadow: var(--shadow-sm); }

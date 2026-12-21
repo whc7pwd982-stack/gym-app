@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { db } from '../db';
 import { analyzeMeal } from '../lib/mealAi';
 import { askGemini, imageToBase64 } from '../lib/ai';
-import { logFav, removeFav, sameItems, saveFav, useFavMeals, type FavMeal } from '../lib/favMeals';
+import { addFav as storeFav, logFav, removeFav, sameItems, saveFav, useFavMeals, type FavMeal } from '../lib/favMeals';
 import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { useDailyTargets } from '../lib/targets';
@@ -24,7 +24,8 @@ export function MealCard({ day }: { day: number }) {
   const pending = useJobs('meal').filter((j) => j.date === key);
   const [photo, setPhoto] = useState<{ data: string; mimeType: string; dataUrl: string } | null>(null);
   const [note, setNote] = useState('');
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'meal' | 'fav' | null>(null); // 무엇을 만들지: 끼니 기록 / 자주 먹는 음식
+  const favPending = useJobs('fav');
   const favs = useFavMeals();
   const [managing, setManaging] = useState(false);
   const [favDraft, setFavDraft] = useState<FavMeal | 'new' | null>(null);
@@ -35,20 +36,27 @@ export function MealCard({ day }: { day: number }) {
 
   const pick = async (f: File | undefined) => {
     if (!f) return;
-    try { setPhoto(await imageToBase64(f)); setAsking(true); } catch { toast('사진을 읽지 못했어요'); }
+    try { setPhoto(await imageToBase64(f)); setAsking((a) => a ?? 'meal'); } catch { toast('사진을 읽지 못했어요'); }
   };
 
+  const closeAsk = () => { if (asking === 'fav') setNote(''); setAsking(null); setPhoto(null); };
+  const askFav = () => { setManaging(false); setPhoto(null); setNote(''); setAsking('fav'); };
   /** 창은 바로 닫고 분석은 뒤에서. 끝나면 자동 저장 → 목록에서 눌러 고칠 수 있다 */
   const analyze = async () => {
     if (!photo && !note.trim()) return;
-    const ph = photo, memo = note.trim(), date = key, time = Date.now();
+    const ph = photo, memo = note.trim(), date = key, time = Date.now(), fav = asking === 'fav';
     const thumb = ph ? (await imageToBase64(await (await fetch(ph.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
-    setAsking(false); setPhoto(null); setNote('');
+    setAsking(null); setPhoto(null); setNote('');
     toast('AI가 분석 중이에요. 다른 화면에 가도 돼요');
-    runJob({ kind: 'meal', label: 'AI 식단 분석', date, thumb }, async () => {
+    runJob(fav ? { kind: 'fav', label: 'AI 음식 계산' } : { kind: 'meal', label: 'AI 식단 분석', date, thumb }, async () => {
       const r = await analyzeMeal(memo, ph, askGemini);
       if (!r.items?.length) throw new Error('음식을 찾지 못했어요. 메모로 설명을 더해 보세요');
       const items = r.items.map(roundItem);
+      if (fav) {
+        await storeFav({ title: r.title || '음식', items, thumb });
+        toast(`자주 먹는 음식에 저장 · ${r.title || '음식'} ${sum(items, 'kcal')}kcal (관리에서 고칠 수 있어요)`, 4000);
+        return;
+      }
       await db.meals.add({ date, time, title: r.title || '식사', items, thumb });
       toast(`분석 완료 · ${r.title || '식사'} ${sum(items, 'kcal')}kcal (눌러서 고칠 수 있어요)`, 3500);
     }, (msg) => toast(msg, 3500));
@@ -90,7 +98,8 @@ export function MealCard({ day }: { day: number }) {
             <span className="fav-sub tnum">{sum(f.items, 'kcal')}kcal · 단백질 {sum(f.items, 'protein')}g</span>
           </button>
         ))}
-        <button className="fav-card new" onClick={() => setFavDraft('new')}><Plus size={16} />{favs.length ? '추가' : '매번 먹는 음식 추가'}</button>
+        {favPending.map((j) => <div key={j.id} className="fav-card new"><Loader2 size={16} className="spin" />AI가 계산 중…</div>)}
+        <button className="fav-card new" onClick={askFav}><Plus size={16} />{favs.length ? '추가' : '매번 먹는 음식 추가'}</button>
       </div>
       <div className="list meal-list">
 
@@ -111,15 +120,15 @@ export function MealCard({ day }: { day: number }) {
           <b className="tnum">{sum(m.items, 'kcal')}<small className="muted"> kcal</small></b>
         </button>
       ))}
-      <button className="meal-row" onClick={() => { setPhoto(null); setAsking(true); }}>
+      <button className="meal-row" onClick={() => { setPhoto(null); setAsking('meal'); }}>
         <span className="meal-ph dashed"><Pencil size={16} /></span>
         <span className="grow" style={{ textAlign: 'left' }}><span className="list-title" style={{ display: 'block' }}>글로 적어서 추가</span>{meals.length === 0 && <span className="list-sub">사진이나 글로 올리면 AI가 칼로리·단백질을 계산해요</span>}</span>
       </button>
       </div>
 
       {asking && (
-        <Sheet title="식단 분석" onClose={() => { setAsking(false); setPhoto(null); }}
-          footer={<button className="btn primary block" disabled={!photo && !note.trim()} onClick={analyze}>AI로 칼로리 계산</button>}>
+        <Sheet title={asking === 'fav' ? '자주 먹는 음식 추가' : '식단 분석'} onClose={closeAsk}
+          footer={<button className="btn primary block" disabled={!photo && !note.trim()} onClick={analyze}>{asking === 'fav' ? 'AI로 계산해서 저장' : 'AI로 칼로리 계산'}</button>}>
           {photo
             ? <img src={photo.dataUrl} alt="식사 사진" className="meal-photo" />
             : (
@@ -129,15 +138,16 @@ export function MealCard({ day }: { day: number }) {
               </div>
             )}
           <div className="field mt">
-            <span className="field-label">메모 <span className="muted">(선택 · 양이나 메뉴를 적으면 더 정확해요)</span></span>
-            <textarea className="input" style={{ height: 84, padding: 12, resize: 'none' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="예: 밥 반 공기만 먹음, 닭가슴살 150g" />
+            <span className="field-label">{asking === 'fav' ? <>먹는 음식과 양 <span className="muted">(글만 적어도 돼요)</span></> : <>메모 <span className="muted">(선택 · 양이나 메뉴를 적으면 더 정확해요)</span></>}</span>
+            <textarea className="input" style={{ height: 84, padding: 12, resize: 'none' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={asking === 'fav' ? '예: 신타6 2스쿱, 바나나 1개' : '예: 밥 반 공기만 먹음, 닭가슴살 150g'} />
           </div>
-          <p className="tiny muted">사진만으로는 양·기름을 정확히 알 수 없어서 오차가 있어요. 결과를 보고 고칠 수 있어요.</p>
+          <p className="tiny muted">{asking === 'fav' ? '포장 제품은 성분표를 찍으면 제일 정확해요. 오늘 식단에는 기록되지 않고 저장만 돼요.' : '사진만으로는 양·기름을 정확히 알 수 없어서 오차가 있어요. 결과를 보고 고칠 수 있어요.'}</p>
+          {asking === 'fav' && <button className="link" style={{ margin: '10px auto 0', display: 'flex' }} onClick={() => { closeAsk(); setFavDraft('new'); }}><Pencil size={14} />숫자를 직접 입력할래요</button>}
         </Sheet>
       )}
 
       {managing && (
-        <Sheet title="자주 먹는 음식" onClose={() => setManaging(false)} footer={<button className="btn primary block" onClick={() => setFavDraft('new')}><Plus size={17} />새로 추가</button>}>
+        <Sheet title="자주 먹는 음식" onClose={() => setManaging(false)} footer={<button className="btn primary block" onClick={askFav}><Plus size={17} />새로 추가</button>}>
           {favs.length === 0 && <p className="small muted center">저장한 음식이 없어요</p>}
           {favs.length > 0 && <div className="list meal-list">
             {favs.map((f) => (
