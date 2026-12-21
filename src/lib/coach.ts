@@ -80,7 +80,7 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
     const v = Math.max(0, ...workingSets(en).map((y) => e1rmOf(y) ?? 0));
     if (v > 0) byEx.set(en.exerciseId, [...(byEx.get(en.exerciseId) ?? []), { t: x.startedAt, v }]);
   }
-  push('종목별 추정 1RM 추세 (최근 8주)', [...byEx.entries()].map(([id, pts]) => {
+  push('종목별 추정 1RM 추세 (최근 8주. 실제로 든 무게가 아니라 계산값이니 "추정 1RM"이라고 말해)', [...byEx.entries()].map(([id, pts]) => {
     const ex = map.get(id); const u = unitFor(ex, s);
     const first = pts[0], last = pts[pts.length - 1];
     const pct = r1(((last.v - first.v) / first.v) * 100);
@@ -93,7 +93,13 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
   const cur = muscleSets(inRange(sessions, ws, ws + 7 * DAY), map);
   const prev = muscleSets(inRange(sessions, ws - 7 * DAY, ws), map);
   const ms = (Object.keys(cur) as MuscleCode[]).filter((m) => cur[m] > 0 || prev[m] > 0).sort((a, b) => (prev[b] + cur[b]) - (prev[a] + cur[a]));
-  push('근육별 세트 (주동 1·보조 0.5)', ms.map((m) => `${MUSCLES[m].ko}: 이번 주 ${r1(cur[m])} / 지난주 ${r1(prev[m])}`));
+  const dayNo = Math.round((dayStartOf(now) - ws) / DAY) + 1;
+  // 주 초반(3일째까지)엔 "이번 주 0세트"를 넘기지 않는다 — AI가 부족하다고 잘못 지적하지 않게
+  const early = dayNo <= 3;
+  push('근육별 세트 (주동 1·보조 0.5)', [
+    early ? `이번 주는 이제 ${dayNo}일째라 평가하기 일러. 부족한지는 지난주로 판단해` : `이번 주는 7일 중 ${dayNo}일째`,
+    ...ms.map((m) => `${MUSCLES[m].ko}: 지난주 ${r1(prev[m])}${early ? (cur[m] > 0 ? ` / 이번 주 벌써 ${r1(cur[m])}` : '') : ` / 이번 주 ${r1(cur[m])}`}`),
+  ]);
 
   // 루틴
   push('루틴', routines.map((r) => `${r.name}: ${r.items.map((it) => `${map.get(it.exerciseId)?.name ?? it.exerciseId} ${it.sets}세트${it.group ? '(슈퍼세트)' : ''}`).join(', ')}`));
@@ -109,11 +115,13 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
     `기록한 날 평균: ${avg('kcal') ?? '-'}kcal, 단백질 ${avg('p') ?? '-'}g (목표 ${plan.target.kcal ?? '-'}kcal · ${plan.target.protein ?? '-'}g)`,
   ]);
 
-  // 체중
+  // 체중. 목표보다 100kcal 넘게 덜 먹고 있으면 '더 먹기' 숫자 대신 목표부터 채우라고 한다
+  const eatsLess = !!plan.hint && plan.hint.kcal > 0 && avg('kcal') != null && plan.target.kcal != null && avg('kcal')! < plan.target.kcal - 100;
   const wl = plan.weights.slice(-10);
   push('체중', [
     wl.length ? wl.map((x) => `${relDay(new Date(x.date + 'T12:00:00').getTime())} ${x.kg}kg`).join(', ') : '기록 없음',
-    `주간 변화: 실제 ${plan.actual != null ? `${r1(plan.actual)}%` : '기록 부족(2주 이상 필요)'}, 목표 ${plan.range ? `${plan.range[0]}~${plan.range[1]}%` : '-'}`,
+    ...(plan.hint ? [`판단: ${eatsLess ? `${plan.hint.text.split('. ')[0].replace(/\.$/, '')}. 먹는 양이 목표에 못 미치니 목표 칼로리부터 채우는 게 먼저` : plan.hint.text}`] : []),
+    `주간 변화: 실제 ${plan.actual != null ? `${Math.round(plan.actual * 100) / 100}%` : '기록 부족(2주 이상 필요)'}, 목표 ${plan.range ? `${plan.range[0]}~${plan.range[1]}%` : '-'}`,
   ]);
 
   return lines.join('\n');
