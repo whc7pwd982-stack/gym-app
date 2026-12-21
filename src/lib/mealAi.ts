@@ -57,6 +57,29 @@ export const SYSTEM = `너는 한국 음식에 밝은 영양사야. 사진(과 �
 - 고기 100g당 단백질이 30g을 넘으면 거의 틀린 값이야(익힌 살코기도 보통 20~30g).
 - 음식이 아니면 items를 빈 배열로. 이름·양은 한국어로 짧게, 양에는 g을 꼭 적어.`;
 
+/**
+ * 사진일 때만 덧붙이는 양 재기 규칙.
+ * 2026-12-21 무게를 잰 사진 20장(Nutrition5k) 비교: 없을 때 평균 오차 26% → 있을 때 17%.
+ * 생각 수준을 medium으로 올린 것은 19%로 더 낫지 않아서 안 씀.
+ */
+const PHOTO_RULES = `
+
+사진에서 양 재기(성분표·공식표·메모에 양이 없을 때. 위 규칙과 다르면 여기가 우선)
+먼저 look에 크기 단서와 음식별 넓이·높이·개수를 적고, 그걸로 g을 정한 다음 kcal를 계산해.
+1. 크기 단서: 보통 큰 접시 지름 26~28cm, 밥공기 지름 11~12cm, 숟가락 길이 약 20cm, 젓가락 약 23cm.
+2. 셀 수 있으면 보이는 개수를 세서 1개 무게를 곱해(김밥 1줄 = 8~10조각, 약 230g·450kcal / 아몬드 1알 1.2g / 방울토마토 1개 15g). 겹쳐서 가려진 것도 넣어.
+3. 못 세면 넓이 × 쌓인 높이로 부피를 잡아 g으로 바꿔. 위에서 찍은 사진은 높이가 안 보여서 실제보다 적게 잡기 쉬우니 주의해. 무조건 100g, 50g 같은 습관적인 숫자로 적지 마.
+4. 혼자 먹는 접시는 담긴 양 전부를 계산해(1인분으로 깎지 마). 여럿이 먹는 냄비·불판만 1인분.
+5. 기름·드레싱은 눈에 안 띄어도 넣어: 드레싱에 버무린 샐러드, 볶음, 윤기 나는 구이는 기름양을 따로 추정해 항목으로 적어. 아무것도 안 뿌린 생채소·과일·찐 음식은 넣지 마.
+6. 흰 덩어리는 단면과 결을 보고 구별해: 달걀흰자(매끈하고 불규칙하게 찢어짐, 100g 52kcal 단백질 11g), 두부(각지고 고움), 닭고기(결이 있음), 치즈(녹거나 윤기).
+7. 익힌 고기는 물이 빠져 진해: 익힌 닭가슴살 100g 약 165kcal 단백질 31g, 익힌 살코기 소·돼지 100g 약 200~250kcal 단백질 26~28g.`;
+
+const PHOTO_SCHEMA = {
+  ...MEAL_SCHEMA,
+  properties: { look: { type: 'STRING', description: '크기 단서, 음식별 넓이·높이·개수를 짧게' }, ...MEAL_SCHEMA.properties },
+  required: ['look', ...MEAL_SCHEMA.required],
+  propertyOrdering: ['look', 'title', 'items'],
+};
 /** 가끔 ```json 으로 감싸서 오므로 { … } 부분만 꺼내서 읽는다 */
 function parseJson(t: string) {
   try { return JSON.parse(t); } catch { /* 아래에서 다시 */ }
@@ -73,7 +96,9 @@ export async function analyzeMeal(memo: string, ph: MealPhoto | null, ask: AskFn
       ...(ph ? [{ inlineData: { mimeType: ph.mimeType, data: ph.data } }] : []),
       { text: `${memo ? `메모: ${memo}` : '사진 속 음식을 분석해 줘.'}${table ? `\n\n${table}` : ''}` },
     ];
-    return parseJson(await ask(parts, { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2 })) as { title: string; items: MealItem[] };
+    return parseJson(await ask(parts, ph
+      ? { system: SYSTEM + PHOTO_RULES, schema: PHOTO_SCHEMA, temperature: 0.2 }
+      : { system: SYSTEM, schema: MEAL_SCHEMA, temperature: 0.2 })) as { title: string; items: MealItem[] };
   };
   // (검색은 서버에서 꺼져 있다. 검색 모드로 부르면 답 형식이 강제되지 않아 가끔 음식 목록이 빠진 채 와서 끔)
   const first = matchFoods(memo);

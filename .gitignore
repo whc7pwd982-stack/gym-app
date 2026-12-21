@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 
 .claude/
+
+# 식단 사진 테스트용(개인 사진) — 올리지 않음
+test-photos/
