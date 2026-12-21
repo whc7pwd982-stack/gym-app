@@ -1,3 +1,4 @@
+import type { CoachTone } from './lib/coachPrompt';
 export type MuscleCode =
   | 'CHEST' | 'DELT_F' | 'DELT_S' | 'DELT_R' | 'RC' | 'LAT' | 'UB' | 'TRAP_U' | 'TRAP_L' | 'ES'
   | 'BI' | 'BR' | 'TRI' | 'FA' | 'QUAD' | 'RF' | 'HAM' | 'GLU' | 'ABD' | 'ADD' | 'CALF' | 'TIB'
@@ -127,6 +128,8 @@ export interface Settings {
   targetRir: number;
   /** 종목별 봉 설정 (바벨컬은 고정 바벨, 벤치는 20kg 봉 등) */
   barPrefs?: Record<string, BarPref>;
+  /** AI 코치 성격 (없으면 다정한 트레이너) */
+  coachTone?: CoachTone;
   /** 식단 목표 직접 수정값 */
   dietTargets?: DietTargets;
   /** 기본 무게 단위 (새 종목은 이 단위로 시작) */

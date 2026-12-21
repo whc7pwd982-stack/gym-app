@@ -488,7 +488,12 @@ select.cell { font-size: 16px; }
 .chat-page.kb { position: fixed; left: 0; right: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 10px) 0 0; max-width: 600px; margin: 0 auto; }
 .chat-page.kb .chat-top { padding: 0 16px; margin-bottom: 8px; }
 .chat-page.kb .chat-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 8px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.chat-page.kb .chat-empty { min-height: 100%; padding-top: 0; }
+.chat-page.kb .tone-btn { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--text); min-height: 34px; }
+.tone-btn svg { color: var(--muted); }
+.tone-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 13px 16px; }
+.tone-row + .tone-row { border-top: 1px solid var(--line); }
+.tone-sample { display: block; margin-top: 3px; font-size: 13.5px; color: var(--text-2); word-break: keep-all; }
+.chat-empty { min-height: 100%; padding-top: 0; }
 .chat-page.kb .chat-dock { position: static; background: var(--bg); padding-top: 4px; }
 .chat-page.kb .chat-quick { display: none; }
 body.kb-open .tabbar { display: none; }

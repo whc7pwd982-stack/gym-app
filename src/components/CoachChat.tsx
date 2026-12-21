@@ -1,9 +1,11 @@
-import { ArrowUp, ChevronLeft } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { getSettings, saveSettings, useSettings } from '../db';
 import { clearChat, sendChat, useChat } from '../lib/chat';
 import { useCoachFacts } from '../lib/coach';
+import { TONES, toneOf, type CoachTone } from '../lib/coachPrompt';
 import { useJobs } from '../lib/jobs';
-import { toast } from './ui';
+import { Sheet, toast } from './ui';
 
 /**
  * AI 코치 대화 화면(분석 → AI 코치). 카드 없이 화면 전체가 대화이고, 입력창은 탭 바 바로 위에 붙어 있다.
@@ -13,6 +15,14 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   const msgs = useChat();
   const facts = useCoachFacts();
   const busy = useJobs('coach').length > 0;
+  const tone = toneOf(useSettings().coachTone);
+  const [picking, setPicking] = useState(false);
+  const pick = async (id: CoachTone) => {
+    setPicking(false);
+    if (id === tone.id) return;
+    await saveSettings({ ...(await getSettings()), coachTone: id });
+    toast(`이제 ${toneOf(id).name} 말투로 답해요`);
+  };
   const [q, setQ] = useState('');
   const first = useRef(true);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -86,7 +96,7 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
     <>
       <span className="row" style={{ gap: 2 }}>
         {onExit && <button className="icon-btn sm" aria-label="나가기" onMouseDown={(e) => e.preventDefault()} onClick={exit}><ChevronLeft size={22} /></button>}
-        <span className="bold">AI 코치</span>
+        <button className="tone-btn" aria-label={`코치 성격 바꾸기 (지금: ${tone.name})`} onClick={() => setPicking(true)}>{tone.name}<ChevronDown size={16} /></button>
       </span>
       <span className="row" style={{ gap: 16 }}>
         {msgs.length > 0 && !busy && <button className="link" onMouseDown={(e) => e.preventDefault()} onClick={newChat}>새 대화</button>}
@@ -117,6 +127,22 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
         ))}
         {busy && <div className="bubble typing"><span /><span /><span /></div>}
       </div>
+      {picking && (
+        <Sheet title="코치 성격" onClose={() => setPicking(false)}>
+          <div className="list">
+            {TONES.map((t) => (
+              <button key={t.id} className="tone-row" aria-pressed={t.id === tone.id} onClick={() => pick(t.id)}>
+                <span className="grow">
+                  <span className="list-title">{t.name}</span> <span className="tiny muted">{t.desc}</span>
+                  <span className="tone-sample">“{t.sample}”</span>
+                </span>
+                {t.id === tone.id && <Check size={20} />}
+              </button>
+            ))}
+          </div>
+          <p className="tiny muted mt">말투만 바뀌고 조언하는 기준은 같아요. 대화 중에 바꿔도 이어져요.</p>
+        </Sheet>
+      )}
       <div className="chat-dock">
         <div className="chat-dock-inner">
           {/* 추천 질문은 새 대화(아직 아무 말도 안 했을 때)에만 */}
