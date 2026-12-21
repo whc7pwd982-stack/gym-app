@@ -455,6 +455,15 @@ select.cell { font-size: 16px; }
 .btn.outline { background: transparent; border: 1px solid var(--line-strong); color: var(--text); }
 .chip.dark { background: var(--text); color: var(--bg); }
 .center-link { display: flex; justify-content: center; margin: 14px auto 4px; color: var(--muted); font-size: 13.5px; }
+.fav-head { margin: 16px 4px 8px; min-height: 22px; }
+.fav-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 0 16px; }
+.fav-row::-webkit-scrollbar { display: none; }
+.fav-card { flex: none; max-width: 190px; min-height: 56px; padding: 9px 13px; border-radius: 14px; background: var(--surface); text-align: left; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.fav-card:active { background: var(--surface-3); }
+.fav-title { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fav-sub { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.fav-card.new { flex-direction: row; align-items: center; gap: 5px; background: none; border: 1.5px dashed var(--line-strong); color: var(--text-2); font-size: 13px; font-weight: 650; }
+.fav-btn { margin-top: 14px; }
 .meal-list { padding: 0 16px; }
 .meal-list .meal-row:first-child { border-top: none; }
 .meal-ph.dashed { background: none; border: 1.5px dashed var(--line-strong); }

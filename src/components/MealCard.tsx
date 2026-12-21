@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Camera, Image as ImageIcon, Loader2, Pencil, Plus, Trash2, Utensils, X } from 'lucide-react';
+import { Camera, Image as ImageIcon, Loader2, Pencil, Plus, Star, Trash2, Utensils, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { db } from '../db';
 import { analyzeMeal } from '../lib/mealAi';
 import { askGemini, imageToBase64 } from '../lib/ai';
+import { logFav, removeFav, sameItems, saveFav, useFavMeals, type FavMeal } from '../lib/favMeals';
 import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { useDailyTargets } from '../lib/targets';
@@ -24,6 +25,10 @@ export function MealCard({ day }: { day: number }) {
   const [photo, setPhoto] = useState<{ data: string; mimeType: string; dataUrl: string } | null>(null);
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
+  const favs = useFavMeals();
+  const [managing, setManaging] = useState(false);
+  const [favDraft, setFavDraft] = useState<FavMeal | 'new' | null>(null);
+  const addFav = async (f: FavMeal) => { await logFav(f, key); toast(`${f.title} ${sum(f.items, 'kcal')}kcal 기록했어요`); };
 
   const all = meals.flatMap((m) => m.items);
   const kcal = sum(all, 'kcal'), protein = sum(all, 'protein'), carbs = sum(all, 'carbs'), fat = sum(all, 'fat');
@@ -73,6 +78,20 @@ export function MealCard({ day }: { day: number }) {
       </div>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+      {/* 자주 먹는 음식: 누르면 AI 없이 바로 이 날짜에 기록 */}
+      <div className="row-between fav-head">
+        <span className="section-label" style={{ margin: 0, padding: 0 }}>자주 먹는 음식</span>
+        {favs.length > 0 && <button className="link" onClick={() => setManaging(true)}>관리</button>}
+      </div>
+      <div className="fav-row">
+        {favs.map((f) => (
+          <button key={f.id} className="fav-card" onClick={() => addFav(f)} aria-label={`${f.title} 기록하기`}>
+            <span className="fav-title">{f.title}</span>
+            <span className="fav-sub tnum">{sum(f.items, 'kcal')}kcal · 단백질 {sum(f.items, 'protein')}g</span>
+          </button>
+        ))}
+        <button className="fav-card new" onClick={() => setFavDraft('new')}><Plus size={16} />{favs.length ? '추가' : '매번 먹는 음식 추가'}</button>
+      </div>
       <div className="list meal-list">
 
       {pending.map((j) => (
@@ -117,24 +136,61 @@ export function MealCard({ day }: { day: number }) {
         </Sheet>
       )}
 
+      {managing && (
+        <Sheet title="자주 먹는 음식" onClose={() => setManaging(false)} footer={<button className="btn primary block" onClick={() => setFavDraft('new')}><Plus size={17} />새로 추가</button>}>
+          {favs.length === 0 && <p className="small muted center">저장한 음식이 없어요</p>}
+          {favs.length > 0 && <div className="list meal-list">
+            {favs.map((f) => (
+              <div key={f.id} className="meal-row">
+                <button className="grow" style={{ textAlign: 'left', minWidth: 0 }} onClick={() => setFavDraft(f)} aria-label={`${f.title} 고치기`}>
+                  <span className="list-title ellipsis" style={{ display: 'block' }}>{f.title}</span>
+                  <span className="list-sub">{sum(f.items, 'kcal')}kcal · 단백질 {sum(f.items, 'protein')}g</span>
+                </button>
+                <button className="icon-btn danger" aria-label={`${f.title} 빼기`} onClick={() => { if (confirm(`‘${f.title}’을(를) 자주 먹는 음식에서 뺄까요? 이미 기록한 식단은 그대로예요.`)) void removeFav(f.id); }}><Trash2 size={18} /></button>
+              </div>
+            ))}
+          </div>}
+        </Sheet>
+      )}
+
       {draft && <MealEditor meal={draft} onClose={() => setDraft(null)} />}
+      {favDraft && <MealEditor fav={favDraft} meal={favDraft === 'new' ? { date: key, time: 0, title: '', items: [{ name: '', amount: '', kcal: 0, protein: 0, carbs: 0, fat: 0 }] } : { date: key, time: 0, title: favDraft.title, items: favDraft.items, thumb: favDraft.thumb }} onClose={() => setFavDraft(null)} />}
     </>
   );
 }
 
 const roundItem = (x: MealItem): MealItem => ({ ...x, kcal: Math.round(x.kcal), protein: Math.round(x.protein), carbs: Math.round(x.carbs), fat: Math.round(x.fat) });
 
-/** AI 결과 확인·수정 후 저장 (저장된 끼니도 여기서 고치거나 지움) */
-function MealEditor({ meal, onClose }: { meal: Meal; onClose: () => void }) {
+/** AI 결과 확인·수정 후 저장 (저장된 끼니도 여기서 고치거나 지움). fav를 주면 자주 먹는 음식을 만들거나 고친다 */
+function MealEditor({ meal, onClose, fav }: { meal: Meal; onClose: () => void; fav?: FavMeal | 'new' }) {
   const [m, setM] = useState<Meal>(meal);
+  const favs = useFavMeals();
   const setItem = (i: number, p: Partial<MealItem>) => setM({ ...m, items: m.items.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   const num = (v: string) => (v === '' ? 0 : Math.max(0, Number(v.replace(',', '.')) || 0));
   const save = async () => {
     const items = m.items.filter((x) => x.name.trim());
-    if (!items.length) { toast('음식을 하나 이상 남겨 주세요'); return; }
+    if (!items.length) { toast(fav ? '음식 이름을 적어 주세요' : '음식을 하나 이상 남겨 주세요'); return; }
+    if (fav) {
+      const title = m.title.trim() || items.map((x) => x.name.trim()).join(', ');
+      if (favs.some((x) => x.title === title && (fav === 'new' || x.id !== fav.id))) { toast('같은 이름이 이미 있어요. 이름을 바꿔 주세요'); return; }
+      await saveFav({ title, items, thumb: m.thumb }, fav === 'new' ? undefined : fav.id);
+      toast('자주 먹는 음식에 저장했어요');
+      onClose();
+      return;
+    }
     await db.meals.put({ ...m, items });
     toast(meal.id ? '식단을 고쳤어요' : '식단을 저장했어요');
     onClose();
+  };
+  // 이 끼니를 자주 먹는 음식으로: 없으면 저장, 이름은 같고 값이 다르면 바꾸기, 똑같으면 빼기
+  const favTitle = m.title.trim();
+  const saved = favs.find((x) => x.title === favTitle);
+  const isSame = !!saved && sameItems(saved.items, m.items);
+  const toggleFav = async () => {
+    if (saved && isSame) { await removeFav(saved.id); toast('자주 먹는 음식에서 뺐어요'); return; }
+    if (!favTitle || !m.items.length || m.items.some((x) => !x.name.trim())) { toast('이름을 먼저 적어 주세요'); return; }
+    await saveFav({ title: favTitle, items: m.items, thumb: m.thumb });
+    toast(saved ? '자주 먹는 음식 값을 바꿨어요' : '자주 먹는 음식에 저장했어요');
   };
   const del = async () => {
     if (meal.id == null || !confirm('이 끼니 기록을 지울까요?')) return;
@@ -142,15 +198,15 @@ function MealEditor({ meal, onClose }: { meal: Meal; onClose: () => void }) {
     onClose();
   };
   return (
-    <Sheet title={meal.id ? '식단 고치기' : 'AI 추정 결과'} onClose={onClose}
+    <Sheet title={fav ? (fav === 'new' ? '자주 먹는 음식 추가' : '자주 먹는 음식 고치기') : meal.id ? '식단 고치기' : 'AI 추정 결과'} onClose={onClose}
       right={meal.id != null ? <button className="icon-btn danger" onClick={del} aria-label="끼니 삭제"><Trash2 size={20} /></button> : undefined}
       footer={<div className="row"><div className="grow small text-2"><b className="tnum">{sum(m.items, 'kcal')}</b>kcal · 단백질 <b className="tnum">{sum(m.items, 'protein')}</b>g</div><button className="btn primary" style={{ minWidth: 110 }} onClick={save}>저장</button></div>}>
       {m.thumb && <img src={m.thumb} alt="" className="meal-photo sm" />}
-      <input className="input" value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} aria-label="끼니 이름" style={{ marginBottom: 12, fontWeight: 700 }} />
+      <input className="input" value={m.title} onChange={(e) => setM({ ...m, title: e.target.value })} aria-label="끼니 이름" placeholder={fav ? '이름 (예: 아침 단백질 쉐이크)' : undefined} style={{ marginBottom: 12, fontWeight: 700 }} />
       {m.items.map((x, i) => (
         <div key={i} className="meal-item">
           <div className="row" style={{ gap: 6 }}>
-            <input className="input" style={{ height: 40 }} value={x.name} onChange={(e) => setItem(i, { name: e.target.value })} aria-label="음식 이름" />
+            <input className="input" style={{ height: 40 }} value={x.name} onChange={(e) => setItem(i, { name: e.target.value })} aria-label="음식 이름" placeholder="음식 이름" />
             <button className="icon-btn sm" onClick={() => setM({ ...m, items: m.items.filter((_, j) => j !== i) })} aria-label="음식 빼기"><X size={17} /></button>
           </div>
           <input className="input" style={{ height: 36, fontSize: 14, marginTop: 6 }} value={x.amount} onChange={(e) => setItem(i, { amount: e.target.value })} aria-label="양" placeholder="양" />
@@ -164,6 +220,7 @@ function MealEditor({ meal, onClose }: { meal: Meal; onClose: () => void }) {
         </div>
       ))}
       <button className="btn sm" onClick={() => setM({ ...m, items: [...m.items, { name: '', amount: '', kcal: 0, protein: 0, carbs: 0, fat: 0 }] })}><Plus size={15} />음식 추가</button>
+      {!fav && <button className={`btn block fav-btn${isSame ? ' on' : ''}`} onClick={toggleFav}><Star size={17} fill={isSame ? 'currentColor' : 'none'} />{isSame ? '자주 먹는 음식에 저장됨 · 빼기' : saved ? '자주 먹는 음식 값 바꾸기' : '자주 먹는 음식에 저장'}</button>}
     </Sheet>
   );
 }
