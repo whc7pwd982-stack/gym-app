@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
 import { fmtU, numU, unitFor } from '../lib/units';
@@ -8,6 +8,7 @@ import { workingSets } from '../lib/progression';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
 import { inRange, muscleSets, weekStart } from '../lib/feedback';
+import { recordsOf, type LiftRecord } from '../lib/records';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
@@ -26,6 +27,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
   const [monthView, setMonthView] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [records, setRecords] = useState<{ list: LiftRecord[]; note: string } | null>(null);
 
   useEffect(() => { if (openDraft) { setEditing(openDraft); onOpened(); } }, [openDraft, onOpened]);
 
@@ -55,6 +57,10 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
     for (const x of daySessions) { const st = sessionStats(x, map, settings.smithBarKg); sets += st.sets; volume += st.volume; }
     return { sets, volume };
   }, [daySessions, map, settings.smithBarKg]);
+  // 그날 세운 신기록 (그 전까지의 기록과 비교) → 종목 이름 옆 트로피
+  const dayRecords = useMemo(() => new Set(daySessions.flatMap((x) =>
+    recordsOf(x, sessions.filter((o) => o.startedAt < x.startedAt || (o.startedAt === x.startedAt && (o.id ?? 0) < (x.id ?? 0))), map, (e) => unitFor(e, settings)).map((r) => `${x.id}:${r.exerciseId}`))),
+  [daySessions, sessions, map, settings]);
   const volU = numU(dayStats.volume, settings.unit);
   const dayMeals = useLiveQuery(() => db.meals.where('date').equals(dateKey(sel)).toArray(), [sel], []);
   const kcal = Math.round(dayMeals.reduce((a2, m) => a2 + m.items.reduce((b2, it) => b2 + (it.kcal || 0), 0), 0));
@@ -102,7 +108,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
             const summaryFull = nDrops ? `${summary} + 드롭 ${nDrops}` : summary;
             return (
               <button key={e.uid} className="list-item" onClick={() => setEditing(x)}>
-                <span className="grow list-title ellipsis">{ex?.name ?? e.exerciseId}</span>
+                <span className="grow list-title newrec-name"><span className="ellipsis">{ex?.name ?? e.exerciseId}</span>{dayRecords.has(`${x.id}:${e.exerciseId}`) && <Trophy size={15} className="newrec-cup" aria-label="신기록" />}</span>
                 <span className="small muted tnum">{summaryFull}</span>
               </button>
             );
@@ -140,7 +146,24 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
           {routines.length === 0 && <p className="tiny muted center">루틴 탭에서 나만의 루틴을 만들어 두면 다음부터 한 번에 불러올 수 있어요.</p>}
         </Sheet>
       )}
-      {editing && <LogEditor key={editing.id ?? 'new'} initial={editing} onClose={() => setEditing(null)} />}
+      {editing && <LogEditor key={editing.id ?? 'new'} initial={editing} onClose={() => setEditing(null)} onRecords={(list, note) => setRecords({ list, note })} />}
+      {records && (
+        <Sheet title="" onClose={() => setRecords(null)} footer={<button className="btn primary block" onClick={() => setRecords(null)}>확인</button>}>
+          <div className="newrec-head"><span className="newrec-badge"><Trophy size={30} /></span><div className="h2">신기록 {records.list.length}개!</div><div className="small muted">{records.note}</div></div>
+          <div className="list">
+            {records.list.map((r) => (
+              <div key={r.exerciseId} className="list-item">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="list-title ellipsis">{r.name}</div>
+                  <div className="list-sub">{r.now}</div>
+                  <div className="tiny muted">{r.prev} · {fmtDate(r.prevAt, { month: 'numeric', day: 'numeric' })}</div>
+                </div>
+                <b className="newrec-gain tnum">{r.gain}</b>
+              </div>
+            ))}
+          </div>
+        </Sheet>
+      )}
     </>
   );
 }

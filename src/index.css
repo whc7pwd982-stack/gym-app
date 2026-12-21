@@ -531,3 +531,11 @@ body.kb-open { overflow: hidden; }
 .chat-send:disabled { background: var(--surface-3); color: var(--muted); }
 
 body.on-coach .jobs-pill.only-coach { display: none; }
+
+/* ───────── 신기록 ───────── */
+.newrec-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 0 18px; }
+.newrec-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--warning-soft); color: var(--warning); animation: newrec-pop .45s var(--ease); }
+.newrec-gain { color: var(--rise); font-size: 17px; white-space: nowrap; }
+.newrec-name { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.newrec-cup { color: var(--warning); flex: none; }
+@keyframes newrec-pop { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); } to { transform: scale(1); opacity: 1; } }

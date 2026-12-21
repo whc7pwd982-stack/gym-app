@@ -7,6 +7,7 @@ import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } fr
 import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
 import { diffWithRoutine, move, uid, writeBackWith } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup, type SsInfo } from '../lib/superset';
+import { newRecords, type LiftRecord } from '../lib/records';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
 import { nextDrop } from '../lib/drops';
 import { bestBefore, e1rmOf } from '../lib/strength';
@@ -19,7 +20,7 @@ import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
  * 하루 기록 편집. 변경은 화면 안에서만 들고 있다가 [저장]을 눌러야 DB에 쓴다.
  * initial.id가 없으면 새 기록(저장 전에는 DB에 없음).
  */
-export function LogEditor({ initial, onClose }: { initial: Session; onClose: () => void }) {
+export function LogEditor({ initial, onClose, onRecords }: { initial: Session; onClose: () => void; onRecords?: (r: LiftRecord[], note: string) => void }) {
   const all = useLiveQuery(() => db.sessions.toArray(), [], []);
   const [s, setS] = useState<Session>(initial);
   const [dirty, setDirty] = useState(initial.id == null);
@@ -60,10 +61,14 @@ export function LogEditor({ initial, onClose }: { initial: Session; onClose: () 
   const [choice, setChoice] = useState<{ changed: number; added: number } | null>(null);
   const [addNew, setAddNew] = useState(true);
   const commit = async (toRoutine: boolean) => {
+    // 신기록은 지금까지의 모든 기록과 비교 (지난 날짜를 나중에 적어도 정말 최고일 때만)
+    const recs = newRecords(s, initial.id != null ? initial : null, await db.sessions.toArray(), map, (e) => unitFor(e, settings));
     const id = await db.sessions.put(s);
-    if (toRoutine) { await writeBackWith({ ...s, id }, { addNew }); toast(`저장했어요 · ‘${s.routineName}’ 루틴에도 반영`); }
-    else toast('저장했어요');
+    if (toRoutine) await writeBackWith({ ...s, id }, { addNew });
+    const note = toRoutine ? `저장했어요 · ‘${s.routineName}’ 루틴에도 반영` : '저장했어요';
     onClose();
+    // 신기록 창이 뜨면 저장 안내도 그 안에 적는다 (알림이 목록을 가리지 않게)
+    if (recs.length && onRecords) onRecords(recs, note); else toast(note);
   };
   const save = async () => {
     if (st.sets === 0 && s.entries.every((e) => e.sets.every((x) => !isFilled(x)))) {

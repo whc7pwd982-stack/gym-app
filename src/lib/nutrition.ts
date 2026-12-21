@@ -15,11 +15,12 @@ export function bmr(s: Settings, kg: number | null) {
 
 /**
  * 주당 운동 횟수 → 활동계수 (하루 소비량 ÷ 기초대사량). 연구 범위 안에서 정한 값이다.
- * - 0회 1.50: 활동이 많은 사람을 뺀 한국 20–39세 실측 1.49 (Han 2023), 일본 식사섭취기준 2020 "낮음" 1.50
- * - 1회마다 +0.03: 주 3회쯤에서 일본 기준 "보통"(1.60–1.90, 가벼운 운동 포함)이 시작되게 맞춤
+ * - 0회 1.40: 앉아 지내는 사람 범위의 아래쪽 (FAO/WHO/UNU 1.40–1.69, 일본 식사섭취기준 2020 "낮음" 1.40–1.60).
+ *   낮게 시작해 체중 기록으로 올리는 편이 지방이 붙는 것보다 고치기 쉽다
+ * - 1회마다 +0.03: 주 3회 1.49 = 한국 20–39세 실측 평균 (Han 2023)
  */
 export function activityFactor(daysPerWeek: number) {
-  return 1.5 + 0.03 * Math.min(7, Math.max(0, daysPerWeek));
+  return 1.4 + 0.03 * Math.min(7, Math.max(0, daysPerWeek));
 }
 
 /** 체중 1kg ≈ 7700kcal */
