@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, useBodyweight, useSettings } from '../db';
 import { latestBmr, useInbody } from './inbody';
-import { activityFactor, adjustHint, ageOf, bmr, calorieTarget, macroSplit, proteinTarget, weeklyRateTarget } from './nutrition';
+import { dateKey } from './session';
+import type { Meal } from '../types';
+import { activityFactor, adjustHint, ageOf, bmr, calorieTarget, estimateMaintenance, macroSplit, proteinTarget, weeklyRateTarget } from './nutrition';
 
 /** 최근 2주 이상 간격의 체중 기록으로 주당 변화율(%) */
 export function weeklyRate(weights: { date: string; kg: number }[]) {
@@ -11,6 +13,17 @@ export function weeklyRate(weights: { date: string; kg: number }[]) {
   const ref = [...weights].reverse().find((w) => lastT - new Date(w.date).getTime() >= 13 * 86400000);
   if (!ref) return null;
   return (((last.kg - ref.kg) / ref.kg) * 100) / ((lastT - new Date(ref.date).getTime()) / (7 * 86400000));
+}
+
+/** 이만큼 넘게 차이 날 때만 바로잡기를 제안 */
+export const CAL_MIN = 100;
+
+const daysAgo = (date: string) => Math.round((new Date(dateKey(Date.now())).getTime() - new Date(date).getTime()) / 86400000);
+
+function sumByDay(meals: Meal[]) {
+  const by = new Map<string, number>();
+  for (const m of meals) by.set(m.date, (by.get(m.date) ?? 0) + m.items.reduce((a, i) => a + i.kcal, 0));
+  return [...by].map(([date, kcal]) => ({ day: daysAgo(date), kcal }));
 }
 
 /** 식단 계획: 추천값(근거 기반) + 직접 정한 값 + 실제 체중 변화 */
@@ -23,12 +36,19 @@ export function useDietPlan() {
   const loggedDays = new Set(recent.map((x) => new Date(x.startedAt).toDateString())).size;
   // 앱을 쓴 기간(첫 운동 기록부터, 최소 1주 · 최대 4주)으로 나눠 주당 횟수를 구한다 — 막 시작한 사람이 적게 잡히지 않게
   const weeks = first ? Math.min(4, Math.max(1, (Date.now() - first.startedAt) / (7 * 86400000))) : 4;
-  const days = loggedDays ? Math.max(1, Math.round(loggedDays / weeks)) : 3;
+  // 기록이 아예 없으면 주 3회로 가정, 쓰던 사람이 4주 쉬었으면 0회
+  const days = loggedDays ? Math.max(1, Math.round(loggedDays / weeks)) : first ? 0 : 3;
   // 인바디로 잰 기초대사량이 있으면 그걸로, 없으면 키·체중·나이 공식으로
   const inbody = useInbody();
   const measured = latestBmr(inbody);
   const base = measured?.kcal ?? bmr(s, bw);
-  const maintenance = base ? Math.round(base * activityFactor(days)) : null;
+  const formula = base ? Math.round(base * activityFactor(days)) : null;
+  const fix = s.maintFix;
+  const maintenance = formula ? formula + (fix?.kcal ?? 0) : null;
+  // 최근 4주 식단·체중으로 본 실제 유지 칼로리 (제안만 하고, 적용은 사용자가)
+  const meals = useLiveQuery(() => db.meals.where('date').aboveOrEqual(dateKey(Date.now() - 29 * 86400000)).toArray(), [], []);
+  const cal = base ? estimateMaintenance(weights.map((w) => ({ day: daysAgo(w.date), kg: w.kg })), sumByDay(meals), base) : null;
+  const calDiff = cal?.kcal && maintenance ? cal.kcal - maintenance : null;
   const age = ageOf(s);
   const kcal = maintenance ? calorieTarget(maintenance, s.phase, s.level) : null;
   const prot = bw ? proteinTarget(bw, s.phase, age) : null;
@@ -42,7 +62,9 @@ export function useDietPlan() {
   const target = { kcal: tk, protein: tp, carbs, fat };
   const range = weeklyRateTarget(s.phase, s.level);
   const actual = weeklyRate(weights);
-  return { s, bw, age, days, weeks, loggedDays, bmr: base ? Math.round(base) : null, measured, inbody, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: adjustHint(actual, range, bw), weights };
+  // 방금 바로잡았으면 체중에 아직 안 나타났으므로 2주 동안은 조정 제안을 쉰다. 바로잡기를 제안 중일 때도 겹치지 않게 숨긴다
+  const rests = c.kcal == null && ((calDiff != null && Math.abs(calDiff) >= CAL_MIN) || (!!fix && daysAgo(fix.date) < 14));
+  return { formula, fix, cal, calDiff, s, bw, age, days, weeks, loggedDays, bmr: base ? Math.round(base) : null, measured, inbody, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: rests ? null : adjustHint(actual, range, bw), weights };
 }
 
 /** 하루 목표 칼로리·단백질 (직접 정한 값 우선) */

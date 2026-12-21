@@ -132,6 +132,8 @@ export interface Settings {
   coachTone?: CoachTone;
   /** 식단 목표 직접 수정값 */
   dietTargets?: DietTargets;
+  /** 체중·식단 기록으로 바로잡은 유지 칼로리: 공식 값에 더하는 kcal */
+  maintFix?: { kcal: number; date: string };
   /** 기본 무게 단위 (새 종목은 이 단위로 시작) */
   unit: WUnit;
   /** 종목별 무게 단위 (파운드 기구가 섞인 헬스장용) */

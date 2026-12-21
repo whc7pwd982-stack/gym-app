@@ -6,9 +6,9 @@ import { askGemini } from '../lib/ai';
 import { runJob, useJobs } from '../lib/jobs';
 import { useCoachFacts } from '../lib/coach';
 import { sendChat } from '../lib/chat';
-import { PHASE_INFO } from '../lib/nutrition';
+import { activityFactor, CAL_NEED, PHASE_INFO } from '../lib/nutrition';
 import { dateKey } from '../lib/session';
-import { useDietPlan } from '../lib/targets';
+import { CAL_MIN, useDietPlan } from '../lib/targets';
 import type { DietTargets, Phase } from '../types';
 import { DietHistory } from './DietHistory';
 import { MealCard } from './MealCard';
@@ -64,6 +64,11 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
       await db.kv.put({ key: 'aiDietRec', value: { kcal: Math.round(r.kcal), protein: Math.round(r.protein), carbs: Math.round(r.carbs), fat: Math.round(r.fat), reason: String(r.reason ?? '') } });
       toast('AI 목표치 추천이 나왔어요', 2500);
     }, (msg) => toast(msg, 3500));
+  };
+  const applyCal = () => {
+    if (!p.cal?.kcal || !p.formula) return;
+    saveSettings({ ...s, maintFix: { kcal: p.cal.kcal - p.formula, date: dateKey(Date.now()) } });
+    toast(p.custom.kcal != null ? '유지 칼로리를 맞췄어요. 직접 정한 목표는 그대로예요' : '내 기록에 맞게 바꿨어요', 2500);
   };
   const isToday = dateKey(day) === dateKey(Date.now());
 
@@ -128,7 +133,24 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
           <p className="tiny muted" style={{ marginTop: 6 }}>단백질·탄수 4kcal, 지방 9kcal로 합치면 {Math.round(p.target.protein * 4 + p.target.carbs * 4 + p.target.fat * 9).toLocaleString()}kcal · 숫자를 눌러 바꿀 수 있어요</p>
         )}
         {p.bmr && <button className="kv kv-btn" onClick={goProfile}><span className="muted">기초대사량 ({p.measured ? `${Number(p.measured.date.slice(5, 7))}/${Number(p.measured.date.slice(8))} 인바디` : '공식으로 추정'})</span><b>{p.bmr.toLocaleString()}kcal<ChevronRight size={15} className="chev" /></b></button>}
-        {p.maintenance && <div className="kv"><span className="muted">유지 칼로리 ({p.loggedDays ? `${p.weeks >= 4 ? '최근 4주' : `최근 ${Math.max(1, Math.round(p.weeks))}주`} · 주 ${p.days}회` : '주 3회 가정'})</span><b>{p.maintenance.toLocaleString()}kcal</b></div>}
+        {p.maintenance && <div className="kv"><span className="muted">유지 칼로리 ({p.loggedDays ? `${p.weeks >= 4 ? '최근 4주' : `최근 ${Math.max(1, Math.round(p.weeks))}주`} · 주 ${p.days}회` : p.days ? '주 3회 가정' : '최근 4주 운동 없음'})</span><b>{p.maintenance.toLocaleString()}kcal</b></div>}
+        {p.maintenance && p.bmr && (
+          <p className="tiny muted" style={{ margin: '2px 0 8px' }}>
+            기초대사량 × {activityFactor(p.days).toFixed(2)}{p.fix ? ` ${p.fix.kcal < 0 ? '−' : '+'} ${Math.abs(p.fix.kcal)} (${Number(p.fix.date.slice(5, 7))}/${Number(p.fix.date.slice(8))} 내 기록으로 맞춤)` : ''}
+            {p.fix && <> · <button className="link" onClick={() => { saveSettings({ ...s, maintFix: undefined }); toast('공식 값으로 돌렸어요'); }}>되돌리기</button></>}
+          </p>
+        )}
+        {p.cal && (
+          <div className="diet-hint" style={{ marginBottom: 10 }}>
+            {p.cal.kcal && p.calDiff != null ? (
+              Math.abs(p.calDiff) >= CAL_MIN ? <>
+                <span className="grow">최근 4주 식단과 체중을 보면 실제 유지 칼로리는 <b>약 {p.cal.kcal.toLocaleString()}kcal</b>예요. 지금보다 {Math.abs(p.calDiff)}kcal {p.calDiff > 0 ? '많아요' : '적어요'}.</span>
+                <button className="btn soft sm" onClick={applyCal}>적용</button>
+              </> : <span className="grow">최근 4주 식단·체중 기록과 잘 맞아요.</span>
+            ) : p.cal.odd ? <span className="grow">4주 기록으로 계산한 값이 이상해요. 빠뜨린 끼니나 잘못 적은 체중이 있는지 봐 주세요.</span>
+              : <span className="grow"><b>내 몸에 맞게 바로잡기</b><br />4주 동안 체중과 세 끼를 거의 매일 적으면 실제 유지 칼로리를 알려 줘요.<br />체중 {Math.min(p.cal.weights, CAL_NEED.weights)}/{CAL_NEED.weights}일 · 식단 {Math.min(p.cal.meals, CAL_NEED.meals)}/{CAL_NEED.meals}일</span>}
+          </div>
+        )}
         {p.perKg && <div className="kv"><span className="muted">단백질 기준</span><b>체중 × {p.perKg}g</b></div>}
         {p.range && <div className="kv"><span className="muted">권장 체중 변화</span><b>주 {fmtPct(p.range[0])} ~ {fmtPct(p.range[1])}</b></div>}
         <div className="kv"><span className="muted">최근 내 체중 변화</span><b>{p.actual != null ? `주 ${fmtPct(p.actual)}` : '체중을 2주 이상 기록하면 보여요'}</b></div>
@@ -138,7 +160,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
             {p.hint.kcal !== 0 && p.target.kcal != null && <button className="btn soft sm" onClick={() => { setCustom({ kcal: p.target.kcal! + p.hint!.kcal }); toast('하루 목표 칼로리를 바꿨어요'); }}>적용</button>}
           </div>
         )}
-        <p className="tiny muted mt">{p.measured ? '기초대사량은 인바디 값' : '기초대사량 Mifflin-St Jeor (프로필에 인바디를 넣으면 그 값을 써요)'} · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
+        <p className="tiny muted mt">{p.measured ? '기초대사량은 인바디 값' : '기초대사량 Mifflin-St Jeor (프로필에 인바디를 넣으면 그 값을 써요)'} · 활동 배수는 한국·일본 실측 연구 범위 안에서 정한 값 (Han 2023, 일본 섭취기준 2020)이라 사람마다 다를 수 있어요 · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
       </section>
 
         </>

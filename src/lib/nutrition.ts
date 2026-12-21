@@ -14,14 +14,37 @@ export function bmr(s: Settings, kg: number | null) {
 }
 
 /**
- * 주당 운동 횟수 → 활동계수 (일반적으로 쓰는 표준 계수. 운동 외 생활은 앉아서 지내는 것을 기준)
- * 0–1회 1.2 · 2–3회 1.375 · 4–5회 1.55 · 6회 이상 1.725
+ * 주당 운동 횟수 → 활동계수 (하루 소비량 ÷ 기초대사량). 연구 범위 안에서 정한 값이다.
+ * - 0회 1.50: 활동이 많은 사람을 뺀 한국 20–39세 실측 1.49 (Han 2023), 일본 식사섭취기준 2020 "낮음" 1.50
+ * - 1회마다 +0.03: 주 3회쯤에서 일본 기준 "보통"(1.60–1.90, 가벼운 운동 포함)이 시작되게 맞춤
  */
 export function activityFactor(daysPerWeek: number) {
-  if (daysPerWeek <= 1) return 1.2;
-  if (daysPerWeek <= 3) return 1.375;
-  if (daysPerWeek <= 5) return 1.55;
-  return 1.725;
+  return 1.5 + 0.03 * Math.min(7, Math.max(0, daysPerWeek));
+}
+
+/** 체중 1kg ≈ 7700kcal */
+const KCAL_PER_KG = 7700;
+export const CAL_NEED = { window: 28, weights: 14, meals: 20, span: 24 };
+
+/**
+ * 최근 4주 식단 + 체중으로 실제 유지 칼로리 추정: 평균 섭취량 − 체중 변화분.
+ * 매일에 가까운 체중이 28일 넘게 있어야 오차가 줄어든다 (Hall & Chow 2011).
+ * @param weights day = 며칠 전(0 = 오늘), intake = 어제까지 하루 섭취 합계
+ */
+export function estimateMaintenance(weights: { day: number; kg: number }[], intake: { day: number; kcal: number }[], base: number) {
+  const w = weights.filter((x) => x.day >= 0 && x.day <= CAL_NEED.window);
+  // 기초대사량의 70%도 안 되는 날은 빠뜨린 끼니가 있는 날로 보고 뺀다
+  const m = intake.filter((x) => x.day >= 1 && x.day <= CAL_NEED.window && x.kcal >= base * 0.7);
+  const span = w.length ? Math.max(...w.map((x) => x.day)) - Math.min(...w.map((x) => x.day)) : 0;
+  const have = { weights: w.length, meals: m.length };
+  if (w.length < CAL_NEED.weights || m.length < CAL_NEED.meals || span < CAL_NEED.span) return { ...have, kcal: null, odd: false };
+  // 하루하루 물 무게로 출렁이므로 처음·끝 차이가 아니라 추세선 기울기를 쓴다
+  const mx = w.reduce((a, x) => a - x.day, 0) / w.length, my = w.reduce((a, x) => a + x.kg, 0) / w.length;
+  const slope = w.reduce((a, x) => a + (-x.day - mx) * (x.kg - my), 0) / w.reduce((a, x) => a + (-x.day - mx) ** 2, 0);
+  const kcal = Math.round((m.reduce((a, x) => a + x.kcal, 0) / m.length - slope * KCAL_PER_KG) / 10) * 10;
+  // 사람에게 나오기 힘든 값이면 기록이 빠진 것
+  const odd = kcal < base * 1.2 || kcal > base * 2.4;
+  return { ...have, kcal: odd ? null : kcal, odd };
 }
 
 export const PHASE_INFO: Record<Phase, { ko: string; sub: string; why: string }> = {
