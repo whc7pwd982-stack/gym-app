@@ -5,7 +5,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { CATEGORY_KO, MUSCLES } from '../data/muscles';
 import { db, useSettings } from '../db';
 import { incrementFor, isPairedDumbbell, volumeFactor } from '../lib/equipment';
-import { dropText, liftedOf } from '../lib/drops';
+import { dropText, liftedOf, setText as baseText } from '../lib/drops';
 import { useExerciseMap } from '../lib/exercises';
 import { exerciseFeedback } from '../lib/feedback';
 import { workingSets } from '../lib/progression';
@@ -43,7 +43,7 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
   const latest = series[series.length - 1];
 
   const setText = (x: { weight: number | null; reps: number | null; seconds: number | null; distance: number | null; drops?: { weight: number | null; reps: number | null }[] }) =>
-    e.metric === 'hold' ? `${x.seconds ?? 0}초` : e.metric === 'cardio' ? `${Math.round((x.seconds ?? 0) / 60)}분` : `${x.weight ? `${fmtU(x.weight, u)}×` : ''}${x.reps ?? x.distance ?? ''}${dropText(x, u)}`;
+    baseText(e, x, u) + dropText(x, u);
 
   const muscles = [
     ...(Object.entries(e.primary) as [MuscleCode, number][]).map(([m, w]) => [m, w, 'p'] as const),

@@ -1,6 +1,6 @@
 import { Camera, ChevronRight, Image as ImageIcon, Loader2, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { getSettings, saveSettings } from '../db';
+import { patchSettings } from '../db';
 import { askGemini, imageToBase64 } from '../lib/ai';
 import { checkInbody, daysSince, INBODY_FIELDS, inbodyBmr, readInbody, removeInbody, saveInbody, useInbody, type InBody } from '../lib/inbody';
 import { PHASE_INFO } from '../lib/nutrition';
@@ -46,7 +46,7 @@ export function InBodySheet({ onClose }: { onClose: () => void }) {
           {p.custom.kcal != null && p.custom.kcal !== p.rec.kcal && (
             <div className="diet-hint">
               <span className="grow">지금은 직접 정한 {p.custom.kcal.toLocaleString()}kcal를 쓰고 있어요.</span>
-              <button className="btn soft sm" onClick={async () => { await saveSettings({ ...(await getSettings()), dietTargets: {} }); toast('추천값으로 바꿨어요'); }}>추천값으로</button>
+              <button className="btn soft sm" onClick={async () => { await patchSettings({ dietTargets: {} }); toast('추천값으로 바꿨어요'); }}>추천값으로</button>
             </div>
           )}
         </section>

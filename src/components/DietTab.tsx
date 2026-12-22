@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
-import { db, saveSettings } from '../db';
+import { useEffect, useRef, useState } from 'react';
+import { db, patchSettings } from '../db';
 import { askGemini } from '../lib/ai';
 import { runJob, useJobs } from '../lib/jobs';
+import { parseJson } from '../lib/json';
+import { useSelectedDay } from '../lib/today';
 import { useCoachFacts } from '../lib/coach';
 import { sendChat } from '../lib/chat';
 import { activityFactor, CAL_NEED, PHASE_INFO } from '../lib/nutrition';
@@ -12,7 +14,7 @@ import { CAL_MIN, useDietPlan } from '../lib/targets';
 import type { DietTargets, Phase } from '../types';
 import { DietHistory } from './DietHistory';
 import { MealCard } from './MealCard';
-import { fmtDate, NumCell, toast } from './ui';
+import { fmtDate, toast } from './ui';
 
 const DAY = 86400000;
 const PHASES: Phase[] = ['bulk', 'lean', 'maintain', 'recomp', 'cut'];
@@ -40,7 +42,7 @@ Murphy & Koehler 2022(하루 500kcal 넘는 적자는 제지방 증가 방해), 
 export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach: () => void }) {
   const p = useDietPlan();
   const { s } = p;
-  const [day, setDay] = useState(() => Date.now());
+  const [day, setDay] = useSelectedDay();
   const [showGoal, setShowGoal] = useState(false);
   // AI 결과는 DB에 저장 → 화면을 나갔다 와도 유지. 작업은 뒤에서 계속
   const busy = useJobs('diet-rec').length ? 'rec' : '';
@@ -52,22 +54,22 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
   // 인바디 기초대사량이 있으면 성별·나이·키 없이도 계산된다
   const missing = [!p.measured && !s.sex && '성별', !p.measured && !s.birthYear && '출생연도', !p.measured && !s.heightCm && '키', !p.bw && '체중'].filter(Boolean) as string[];
   const isCustom = FIELDS.some(([k]) => p.custom[k] != null);
-  const setCustom = (patch: DietTargets) => saveSettings({ ...s, dietTargets: { ...(s.dietTargets ?? {}), ...patch } });
-  const setPhase = (phase: Phase) => saveSettings({ ...s, phase, dietTargets: {} });
+  const setCustom = (patch: DietTargets) => patchSettings((o) => ({ dietTargets: { ...(o.dietTargets ?? {}), ...patch } }));
+  const setPhase = (phase: Phase) => patchSettings({ phase, dietTargets: {} });
 
   const recommend = () => {
     if (busy) return;
     const ctx = facts();
     runJob({ kind: 'diet-rec', label: 'AI 목표치 추천' }, async () => {
       const t = await askGemini([{ text: `[데이터]\n${ctx}\n\n이 사람의 목표에 맞는 하루 칼로리와 단백질·탄수화물·지방(g)을 추천해 줘.` }], { system: SYSTEM, schema: REC_SCHEMA, temperature: 0.3 });
-      const r = JSON.parse(t);
+      const r = parseJson(t);
       await db.kv.put({ key: 'aiDietRec', value: { kcal: Math.round(r.kcal), protein: Math.round(r.protein), carbs: Math.round(r.carbs), fat: Math.round(r.fat), reason: String(r.reason ?? '') } });
       toast('AI 목표치 추천이 나왔어요', 2500);
     }, (msg) => toast(msg, 3500));
   };
   const applyCal = () => {
     if (!p.cal?.kcal || !p.formula) return;
-    saveSettings({ ...s, maintFix: { kcal: p.cal.kcal - p.formula, date: dateKey(Date.now()) } });
+    patchSettings({ maintFix: { kcal: p.cal.kcal - p.formula, date: dateKey(Date.now()) } });
     toast(p.custom.kcal != null ? '유지 칼로리를 맞췄어요. 직접 정한 목표는 그대로예요' : '내 기록에 맞게 바꿨어요', 2500);
   };
   const isToday = dateKey(day) === dateKey(Date.now());
@@ -114,7 +116,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
       {/* ── 하루 목표 ── */}
       <div className="section-label row-between" style={{ display: 'flex' }}>
         <span>하루 목표 {isCustom ? '· 직접 정함' : '· 추천값'}</span>
-        {isCustom && <button className="ss-undo row" style={{ gap: 4 }} onClick={() => saveSettings({ ...s, dietTargets: {} })}><RotateCcw size={13} />추천값으로</button>}
+        {isCustom && <button className="ss-undo row" style={{ gap: 4 }} onClick={() => patchSettings({ dietTargets: {} })}><RotateCcw size={13} />추천값으로</button>}
       </div>
       <section className="card">
         {missing.length > 0 && (
@@ -124,7 +126,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
           {FIELDS.map(([k, label, unit]) => (
             <label key={k} className={`diet-cell ${p.custom[k] != null ? 'custom' : ''}`}>
               <span>{label}</span>
-              <NumCell label={label} decimal={false} value={p.target[k] ?? null} placeholder="–" onChange={(v) => setCustom({ [k]: v })} />
+              <TargetCell label={label} value={p.target[k] ?? null} onSave={(v) => setCustom({ [k]: v })} />
               <small>{unit}{p.rec[k] != null && p.custom[k] != null ? ` · 추천 ${p.rec[k]}` : ''}</small>
             </label>
           ))}
@@ -137,7 +139,7 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
         {p.maintenance && p.bmr && (
           <p className="tiny muted" style={{ margin: '2px 0 8px' }}>
             기초대사량 × {activityFactor(p.days).toFixed(2)}{p.fix ? ` ${p.fix.kcal < 0 ? '−' : '+'} ${Math.abs(p.fix.kcal)} (${Number(p.fix.date.slice(5, 7))}/${Number(p.fix.date.slice(8))} 내 기록으로 맞춤)` : ''}
-            {p.fix && <> · <button className="link" onClick={() => { saveSettings({ ...s, maintFix: undefined }); toast('공식 값으로 돌렸어요'); }}>되돌리기</button></>}
+            {p.fix && <> · <button className="link" onClick={() => { patchSettings({ maintFix: undefined }); toast('공식 값으로 돌렸어요'); }}>되돌리기</button></>}
           </p>
         )}
         {p.cal && (
@@ -194,6 +196,31 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
       </section>
 
     </>
+  );
+}
+
+/** 목표 숫자 칸. 다 지우면 추천값으로 돌아가는 칸이라, 치는 도중이 아니라 다 치고 나서(칸을 나가거나 0.8초 뒤) 저장한다 */
+function TargetCell({ label, value, onSave }: { label: string; value: number | null; onSave: (v: number | null) => void }) {
+  const [text, setText] = useState<string | null>(null); // null = 치는 중 아님
+  const save = (t: string) => { const n = t === '' ? null : Number(t); if (n !== value) onSave(n); };
+  useEffect(() => {
+    if (!text) return; // 비워 둔 동안엔 기다린다
+    const t = setTimeout(() => save(text), 800);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+  // 치자마자 다른 탭으로 가도 저장되게 (화면이 사라질 땐 '칸을 나감' 신호가 안 온다)
+  const flush = useRef(() => {});
+  useEffect(() => { flush.current = () => { if (text) save(text); }; });
+  useEffect(() => () => flush.current(), []);
+  // 다른 버튼(추천값으로 등)으로 값이 바뀌면 그 값을 보여 준다
+  useEffect(() => { setText((t) => (t && Number(t) !== value ? null : t)); }, [value]);
+  const shown = text ?? (value == null ? '' : String(value));
+  return (
+    <input className={`cell ${shown ? 'filled' : ''}`} inputMode="numeric" aria-label={label} placeholder={value == null ? '–' : String(value)} value={shown}
+      onChange={(e) => { if (/^\d*$/.test(e.target.value)) setText(e.target.value); }}
+      onBlur={() => { if (text != null) { save(text); setText(null); } }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
   );
 }
 

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveBodyweight } from '../db';
 import type { Part } from './ai';
+import { parseJson } from './json';
 import { dateKey } from './session';
 
 /** 인바디 검사 기록. kv 'inbody'에 날짜순(오래된 것 → 최근)으로 저장 → 백업에 같이 들어간다 */
@@ -82,7 +83,7 @@ type Ask = (parts: Part[], opts: { system: string; schema: object; temperature: 
 /** 결과지 사진 → 값. 못 읽은 칸은 null, 말이 안 되는 값도 null */
 export async function readInbody(photo: { mimeType: string; data: string }, ask: Ask): Promise<Omit<InBody, 'date'> & { date: string | null }> {
   const t = await ask([{ inlineData: photo }, { text: '이 결과지의 값을 옮겨 적어 줘.' }], { system: SYSTEM, schema: SCHEMA, temperature: 0, thinking: 'low' });
-  const j = JSON.parse(t) as Record<string, unknown>;
+  const j = parseJson(t) as Record<string, unknown>;
   const out = Object.fromEntries(INBODY_FIELDS.map((f) => {
     const n = j[f.k] == null ? NaN : Number(j[f.k]);
     return [f.k, n >= f.min && n <= f.max ? Math.round(n * 10) / 10 : null];

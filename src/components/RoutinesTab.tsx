@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Layers, PenLine, Plus, Trash2, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { TEMPLATES } from '../data/templates';
 import { db, useSettings } from '../db';
 import { analyze } from '../lib/analysis';
@@ -9,6 +9,7 @@ import { isPairedDumbbell } from '../lib/equipment';
 import { fromU, numU, unitFor } from '../lib/units';
 import { applyTemplate, draftRoutine, makeItem, move, planOf, uid } from '../lib/routines';
 import { nextDrop } from '../lib/drops';
+import { setLeaveGuard } from '../lib/leave';
 import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
 import type { Exercise, PlanSet, Routine, RoutineItem, DropSet } from '../types';
 import { AnalysisView } from './AnalysisView';
@@ -20,6 +21,7 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
   const [open, setOpen] = useState<Routine | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   const all = useExercises();
+  const { goal } = useSettings();
 
   const reorder = async (from: number, to: number) => {
     const next = move(routines, from, to);
@@ -83,7 +85,7 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
               <div className="h3">{t.title}</div>
               <p className="muted small" style={{ margin: '4px 0 10px' }}>{t.desc}</p>
               {t.routines.map((r) => <p key={r.name} className="small text-2" style={{ marginBottom: 4 }}><b>{r.name}</b> · {r.items.map((x) => x[0]).join(', ')}</p>)}
-              <button className="btn soft block mt" onClick={async () => { await applyTemplate(t, all); setShowTemplates(false); }}><Plus size={17} />이 분할 추가</button>
+              <button className="btn soft block mt" onClick={async () => { setShowTemplates(false); await applyTemplate(t, all, goal); }}><Plus size={17} />이 분할 추가</button>
             </div>
           ))}
         </Sheet>
@@ -137,9 +139,9 @@ function PlanRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onCha
 
 function NameInput({ value, onSave }: { value: string; onSave: (v: string) => void }) {
   const [v, setV] = useState(value);
-  const commit = () => { const t = v.trim(); if (t && t !== value) onSave(t); else setV(value); };
+  const commit = () => setV(value); // 비워 둔 채 나가면 원래 이름으로
   return (
-    <input className="title-input" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit}
+    <input className="title-input" value={v} onChange={(e) => { setV(e.target.value); const t = e.target.value.trim(); if (t) onSave(t); }} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) (e.target as HTMLInputElement).blur(); }}
       aria-label="루틴 이름 (눌러서 바꾸기)" />
   );
@@ -167,7 +169,17 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
 
   const single = useMemo(() => analyze([routine], map, all, true), [routine, map, all]);
 
-  const persist = async (): Promise<Routine> => {
+  // 저장 안 하고 아래 탭으로 나가면 고친 게 사라지므로 먼저 묻는다 (아무것도 안 넣은 새 루틴은 그냥 나감)
+  const unsaved = dirty && (routine.id != null || routine.items.length > 0);
+  useEffect(() => {
+    if (!unsaved) return;
+    setLeaveGuard(() => confirm('저장하지 않은 변경이 있어요. 저장하지 않고 나갈까요?'));
+    return () => setLeaveGuard(null);
+  }, [unsaved]);
+
+  const saving = useRef<Promise<Routine> | null>(null); // 저장을 연달아 눌러도 한 번만
+  const persist = () => (saving.current ??= write().finally(() => { saving.current = null; }));
+  const write = async (): Promise<Routine> => {
     const id = await db.routines.put(routine);
     const saved = { ...routine, id };
     setRoutine(saved);

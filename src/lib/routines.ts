@@ -22,6 +22,7 @@ export function makeItem(e: Exercise, sets = 4, goal: Goal = 'hypertrophy'): Rou
   const mid = Math.round((repMin + repMax) / 2);
   const one: PlanSet = e.metric === 'hold' ? { weight: null, reps: null, seconds: 30 }
     : e.metric === 'cardio' ? { weight: null, reps: null, seconds: 20 * 60 }
+    : e.metric === 'carry' ? { weight: null, reps: null, distance: 20 }
     : { weight: null, reps: mid };
   return { uid: uid(), exerciseId: e.id, sets, plan: Array.from({ length: sets }, () => ({ ...one })), repMin, repMax, restSec: defaultRest(e) };
 }
@@ -47,14 +48,25 @@ const planFrom = (en: SessionEntry): PlanSet[] => en.sets.filter((x) => x.done &
 const dropsKey = (x: PlanSet) => JSON.stringify((x.drops ?? []).map((d) => [d.weight ?? null, d.reps ?? null]));
 const samePlan = (a: PlanSet[], b: PlanSet[]) => a.length === b.length && a.every((x, i) => (x.weight ?? null) === (b[i].weight ?? null) && (x.reps ?? null) === (b[i].reps ?? null) && (x.seconds ?? null) === (b[i].seconds ?? null) && (x.distance ?? null) === (b[i].distance ?? null) && dropsKey(x) === dropsKey(b[i]));
 
+/** 루틴 종목마다 짝이 되는 기록. 같은 종목이 두 번 있으면 첫째는 첫째끼리, 둘째는 둘째끼리 */
+function entriesFor(items: RoutineItem[], entries: SessionEntry[]) {
+  const used = new Set<SessionEntry>();
+  return items.map((it) => {
+    const en = entries.find((x) => x.exerciseId === it.exerciseId && !used.has(x));
+    if (en) used.add(en);
+    return en;
+  });
+}
+
 /** 이 기록이 루틴에 정해 둔 값과 다른지(바뀐 종목 수, 루틴에 없던 새 종목 수) */
 export async function diffWithRoutine(s: Session) {
   if (s.routineId == null) return null;
   const r = await db.routines.get(s.routineId);
   if (!r) return null;
   let changed = 0;
-  for (const it of r.items) {
-    const en = s.entries.find((e) => e.exerciseId === it.exerciseId);
+  const pair = entriesFor(r.items, s.entries);
+  for (const [i, it] of r.items.entries()) {
+    const en = pair[i];
     const p = en ? planFrom(en) : [];
     if (p.length && !samePlan(p, planOf(it))) changed++;
   }
@@ -67,8 +79,9 @@ export async function writeBackWith(s: Session, { addNew }: { addNew: boolean })
   if (s.routineId == null) return;
   const r = await db.routines.get(s.routineId);
   if (!r) return;
-  const items: RoutineItem[] = r.items.map((it) => {
-    const en = s.entries.find((e) => e.exerciseId === it.exerciseId);
+  const pair = entriesFor(r.items, s.entries);
+  const items: RoutineItem[] = r.items.map((it, i) => {
+    const en = pair[i];
     const plan = en ? planFrom(en) : [];
     return plan.length ? { ...it, plan, sets: plan.length } : it;
   });
@@ -95,11 +108,11 @@ export async function draftRoutine(): Promise<Routine> {
   return { name: await nextRoutineName(), timesPerWeek: 1, items: [], order: count, createdAt: Date.now() };
 }
 
-export async function applyTemplate(t: Template, list: Exercise[]) {
+export async function applyTemplate(t: Template, list: Exercise[], goal: Goal) {
   const byName = new Map(list.map((e) => [e.name, e]));
   let order = await db.routines.count();
   for (const r of t.routines) {
-    const items = r.items.flatMap(([n, sets]) => { const e = byName.get(n); return e ? [makeItem(e, sets)] : []; });
+    const items = r.items.flatMap(([n, sets]) => { const e = byName.get(n); return e ? [makeItem(e, sets, goal)] : []; });
     await db.routines.add({ name: r.name, timesPerWeek: r.timesPerWeek, items, order: order++, createdAt: Date.now() } as Routine);
   }
 }

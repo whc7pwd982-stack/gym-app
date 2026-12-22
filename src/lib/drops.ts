@@ -22,9 +22,21 @@ export function nextDrop(e: Exercise, s: EquipSettings, x: { weight: number | nu
 
 /** 본 세트 + 드롭을 합친 들어 올린 양(무게×횟수, 스미스 보정 포함) */
 export function liftedOf(e: Exercise | undefined, x: SetLog, smithBarKg = 10) {
+  if (e?.metric === 'assisted') return 0; // 보조 무게는 들어 올린 무게가 아니다
   let v = realWeight(e, x.weight ?? 0, smithBarKg) * (x.reps ?? 0);
   for (const d of x.drops ?? []) v += realWeight(e, d.weight ?? 0, smithBarKg) * (d.reps ?? 0);
   return v;
+}
+
+/** 세트 하나를 글로: "60×8", "20분", "30초", "40×20m" (드롭은 dropText로 따로 붙인다) */
+export function setText(e: Exercise | undefined, x: Pick<SetLog, 'weight' | 'reps' | 'seconds' | 'distance'>, u: WUnit, fmt: (w: number, u: WUnit) => string = fmtU) {
+  const w = x.weight ? `${e?.metric === 'assisted' ? '보조 ' : e?.metric === 'bodyweight' ? '+' : ''}${fmt(x.weight, u)}×` : '';
+  switch (e?.metric) {
+    case 'cardio': return `${Math.round((x.seconds ?? 0) / 60)}분`;
+    case 'hold': return `${w}${x.seconds ?? 0}초`;
+    case 'carry': return `${w}${x.distance ?? 0}m`;
+    default: return `${w}${x.reps ?? ''}`;
+  }
 }
 
 /** 기록된 드롭만(횟수 입력된 것) */

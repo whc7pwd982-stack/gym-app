@@ -8,6 +8,7 @@ import { ProfileTab } from './components/ProfileTab';
 import { RoutinesTab } from './components/RoutinesTab';
 import { ToastHost } from './components/ui';
 import { requestPersistence } from './db';
+import { canLeave } from './lib/leave';
 import { draftLog } from './lib/session';
 import type { Routine, Session } from './types';
 
@@ -33,6 +34,13 @@ export default function App() {
     setTab('log');
   };
 
+  /** 아래 탭 누르기: 저장 안 한 루틴이 있으면 먼저 묻고, 분석은 늘 요약부터 */
+  const goTab = (k: Tab) => {
+    if (k === tab || !canLeave()) return;
+    if (k === 'analysis') setAnalysisView('week');
+    setTab(k);
+  };
+
   return (
     <div className="app">
       <main>
@@ -45,7 +53,7 @@ export default function App() {
       <nav className="tabbar">
         <div className="tabbar-inner">
           {TABS.map(([k, label, Icon]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-label={label} aria-current={tab === k ? 'page' : undefined}>
+            <button key={k} className={tab === k ? 'on' : ''} onClick={() => goTab(k)} aria-label={label} aria-current={tab === k ? 'page' : undefined}>
               <Icon size={24} strokeWidth={tab === k ? 2.4 : 1.9} />
               <span>{label}</span>
             </button>

@@ -34,9 +34,13 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
     ? `${opts.system ?? ''}\n\n출력: 필요하면 먼저 검색한 뒤, 마지막 답은 아래 JSON 스키마에 맞는 JSON 하나만 출력해(설명·코드블록 없이).\n${JSON.stringify(opts.schema)}`
     : opts.system;
   let r: Response;
+  // 답이 영영 안 오면 '분석 중'에 갇히므로 2분에서 끊는다(서버가 모델을 차례로 시도해도 길어야 90초쯤)
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 120000);
   try {
     r = await fetch(cfg.url, {
       method: 'POST',
+      signal: ctrl.signal,
       headers: { 'Content-Type': 'application/json', 'X-App-Pass': cfg.pass },
       body: JSON.stringify({
         contents,
@@ -50,9 +54,11 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
       }),
     });
   } catch {
-    throw new Error('AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
+    clearTimeout(timer);
+    throw new Error(ctrl.signal.aborted ? 'AI 답이 너무 오래 걸려서 멈췄어요. 다시 해 주세요' : 'AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
   }
   const data = await r.json().catch(() => ({}));
+  clearTimeout(timer);
   if (!r.ok) throw new Error(data?.error?.message ?? data?.error ?? `AI 서버 오류 (${r.status})`);
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
   if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');

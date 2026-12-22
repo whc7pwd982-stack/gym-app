@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { db, exportAll, importAll, saveBodyweight, saveSettings, useBodyweight, useSettings } from '../db';
+import { db, exportAll, importAll, patchSettings, saveBodyweight, useBodyweight, useSettings } from '../db';
 import { checkUpdate } from '../lib/appUpdate';
 import { useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
@@ -92,7 +92,7 @@ export function ProfileTab() {
   const [sheet, setSheet] = useState<SheetKey>(null);
   const [info, setInfo] = useState<Exercise | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const set = (p: Partial<Settings>) => saveSettings({ ...s, ...p });
+  const set = (p: Partial<Settings>) => patchSettings(p);
   const close = () => setSheet(null);
 
   const age = ageOf(s);
@@ -102,7 +102,7 @@ export function ProfileTab() {
   const doExport = async () => {
     const data = await exportAll();
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-    const name = `nextrep-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const name = `nextrep-backup-${dateKey(Date.now())}.json`;
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: 'nextrep 백업' }); return; } catch { /* 취소 시 다운로드 */ }
@@ -171,7 +171,7 @@ export function ProfileTab() {
         <Row label="모든 데이터 삭제" danger onClick={async () => { if (confirm('모든 루틴과 기록을 지울까요? 되돌릴 수 없어요.') && confirm('정말 지울까요? 백업을 먼저 하는 걸 추천해요.')) { await db.delete(); location.reload(); } }} />
       </div>
       <p className="tiny muted center" style={{ margin: '4px 0 12px' }}>기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>
-      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
+      <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void doImport(f); }} />
 
       {sheet === 'body' && (
         <Sheet title="내 정보" onClose={close}>

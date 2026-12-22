@@ -62,7 +62,7 @@ export function exerciseFeedback(all: Session[], map: Map<string, Exercise>, exe
   const en = last.entry;
   const name = ex.name;
   const ws = workingSets(en);
-  if (isStalled(all, exerciseId)) {
+  if (isStalled(all, ex)) {
     return { exerciseId, name, kind: 'sets', text: `최근 3번 추정 1RM이 그대로예요. 다음엔 같은 무게로 세트를 1개 늘려서(${ws.length}→${ws.length + 1}세트) 총 볼륨을 올려보세요.` };
   }
   const sug = suggestNext(ex, en.repMin, en.repMax, en, 0, opts);

@@ -10,7 +10,7 @@ import { dateKey, dayStartOf } from './session';
 import { e1rmOf } from './strength';
 import { useDietPlan } from './targets';
 import { fmtW, unitFor } from './units';
-import { dropText } from './drops';
+import { dropText, setText } from './drops';
 
 const DAY = 86400000;
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -69,7 +69,7 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
   const w2 = done.filter((x) => x.startedAt >= dayStartOf(now) - 13 * DAY);
   push('최근 2주 운동 기록', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
     const ex = map.get(en.exerciseId); const u = unitFor(ex, s);
-    const sets = workingSets(en).map((y) => (y.weight ? `${fmtW(y.weight, u)}×${y.reps ?? y.seconds ?? ''}${dropText(y, u, fmtW)}` : `${y.reps ?? y.seconds ?? ''}`)).join(', ');
+    const sets = workingSets(en).map((y) => setText(ex, y, u, fmtW) + dropText(y, u, fmtW)).join(', ');
     return sets ? `${ex?.name ?? en.exerciseId}(${sets})` : '';
   }).filter(Boolean).join(' / ')));
 
@@ -77,6 +77,7 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
   const w8 = done.filter((x) => x.startedAt >= now - 56 * DAY);
   const byEx = new Map<string, { t: number; v: number }[]>();
   for (const x of w8) for (const en of x.entries) {
+    if (map.get(en.exerciseId)?.metric !== 'weight_reps') continue; // 맨몸·보조 머신은 적힌 무게로 1RM을 못 구한다
     const v = Math.max(0, ...workingSets(en).map((y) => e1rmOf(y) ?? 0));
     if (v > 0) byEx.set(en.exerciseId, [...(byEx.get(en.exerciseId) ?? []), { t: x.startedAt, v }]);
   }
@@ -84,7 +85,7 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
     const ex = map.get(id); const u = unitFor(ex, s);
     const first = pts[0], last = pts[pts.length - 1];
     const pct = r1(((last.v - first.v) / first.v) * 100);
-    const stalled = isStalled(sessions, id);
+    const stalled = !!ex && isStalled(sessions, ex);
     return `${ex?.name ?? id}: ${pts.length}회 기록, ${relDay(first.t)} ${fmtW(first.v, u)} → ${relDay(last.t)} ${fmtW(last.v, u)} (${pct >= 0 ? '+' : ''}${pct}%)${stalled ? ' · 최근 3번 정체' : ''}`;
   }));
 

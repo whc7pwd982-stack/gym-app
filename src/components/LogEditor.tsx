@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronDown, ChevronUp, Copy, Layers, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { db, saveSettings, useSettings } from '../db';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { db, patchSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
 import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
@@ -60,7 +60,13 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
   };
   const [choice, setChoice] = useState<{ changed: number; added: number } | null>(null);
   const [addNew, setAddNew] = useState(true);
+  const saving = useRef(false); // 저장을 연달아 눌러도 한 번만
   const commit = async (toRoutine: boolean) => {
+    if (saving.current) return;
+    saving.current = true;
+    try { await write(toRoutine); } finally { saving.current = false; }
+  };
+  const write = async (toRoutine: boolean) => {
     // 신기록은 지금까지의 모든 기록과 비교 (지난 날짜를 나중에 적어도 정말 최고일 때만)
     const recs = newRecords(s, initial.id != null ? initial : null, await db.sessions.toArray(), map, (e) => unitFor(e, settings));
     const id = await db.sessions.put(s);
@@ -177,10 +183,11 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
   onInfo: () => void; onMove: (d: number) => void; onRemove: () => void; onChange: (fn: (e: SessionEntry) => SessionEntry) => void;
 }) {
   const prev = useMemo(() => lastEntryFor(all, ex.id, session.startedAt, session.id), [all, ex.id, session.startedAt, session.id]);
-  const best = useMemo(() => bestBefore(all, ex.id, session.startedAt + 1, session.id), [all, ex.id, session.startedAt, session.id]);
+  // 1RM은 무게×횟수 종목만 (맨몸·보조 머신은 적힌 무게로 구할 수 없다)
+  const best = useMemo(() => (ex.metric === 'weight_reps' ? bestBefore(all, ex.id, session.startedAt + 1, session.id) : 0), [all, ex, session.startedAt, session.id]);
   const settings = useSettings();
   const sug: Suggestion = useMemo(() => suggestNext(ex, en.repMin, en.repMax, prev?.entry ?? null, best, settings), [ex, en.repMin, en.repMax, prev, best, settings]);
-  const stalled = useMemo(() => isStalled(all.filter((x) => x.id !== session.id), ex.id, session.startedAt), [all, ex.id, session.id, session.startedAt]);
+  const stalled = useMemo(() => isStalled(all.filter((x) => x.id !== session.id), ex, session.startedAt), [all, ex, session.id, session.startedAt]);
   const m = ex.metric;
   const u = unitFor(ex, settings);
   const bar = m === 'weight_reps' ? barPrefFor(ex, settings) : null;
@@ -196,9 +203,11 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
   /** 이 종목만 kg ⇄ lb 바꾸기 (봉 설정은 새 단위 기본값으로 되돌림) */
   const toggleUnit = async () => {
     const next = u === 'kg' ? 'lb' : 'kg';
-    const barPrefs = { ...(settings.barPrefs ?? {}) };
-    delete barPrefs[ex.id];
-    await saveSettings({ ...settings, barPrefs, unitPrefs: { ...(settings.unitPrefs ?? {}), [ex.id]: next } });
+    await patchSettings((o) => {
+      const barPrefs = { ...(o.barPrefs ?? {}) };
+      delete barPrefs[ex.id];
+      return { barPrefs, unitPrefs: { ...(o.unitPrefs ?? {}), [ex.id]: next } };
+    });
     toast(`${ex.name} · ${next}로 기록해요`);
   };
 
@@ -250,7 +259,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
       <div className="target">
         <div className="target-label">{stalled ? '오늘 목표 · 세트 1개 더' : '오늘 목표'}</div>
         <div className="target-num">
-          {sug.weight != null && m !== 'bodyweight' && <>{fmtU(sug.weight, u)}<small>{m === 'assisted' ? `${u} 보조` : u}</small>× </>}{sug.reps}<small>{repLabel}</small>
+          {sug.weight != null && <>{m === 'bodyweight' ? '+' : ''}{fmtU(sug.weight, u)}<small>{m === 'assisted' ? `${u} 보조` : u}</small>× </>}{sug.reps}<small>{repLabel}</small>
         </div>
         {sug.e1rmFrom && sug.e1rmTo && sug.e1rmTo > sug.e1rmFrom
           ? <div className="target-up">▲ 추정 1RM {fmtU(sug.e1rmFrom, u)} → {fmtW(sug.e1rmTo, u)}</div>
@@ -313,7 +322,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
               const on = bar && JSON.stringify({ ...bar, label: undefined }) === JSON.stringify({ ...o.pref, label: undefined });
               return (
                 <button key={o.title} className="list-item" onClick={async () => {
-                  await saveSettings({ ...settings, barPrefs: { ...(settings.barPrefs ?? {}), [ex.id]: o.pref } });
+                  await patchSettings((c) => ({ barPrefs: { ...(c.barPrefs ?? {}), [ex.id]: o.pref } }));
                   setChoosingBar(false);
                 }}>
                   <div className="grow"><div className="list-title">{o.title}</div><div className="list-sub">{o.sub}</div></div>

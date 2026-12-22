@@ -76,7 +76,10 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
   // 내 헬스장 장비로 실제 올릴 수 있는 최소 단위 (바벨이면 가장 작은 원판 × 양쪽)
   const step = incrementFor(ex, opts);
   const u = unitFor(ex, opts);
+  // 유산소는 분, 버티기는 초, 들고 걷기는 m — 횟수 칸이 비어 있으므로 따로 계산한다
+  if (ex.metric === 'cardio' || ex.metric === 'hold' || ex.metric === 'carry') return suggestTimed(ex, last);
   if (!last) {
+    if (ex.metric === 'bodyweight') return { weight: null, reps: Math.round((zone.lo + zone.hi) / 2), note: '첫 기록이에요. 할 수 있는 만큼 해보세요', kind: 'start' };
     if (knownE1rm > 0 && ex.metric === 'weight_reps') {
       const reps = Math.round((zone.lo + zone.hi) / 2);
       const w = roundTo(weightFor(knownE1rm, reps, zone.rir), step);
@@ -85,15 +88,17 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
     return { weight: null, reps: Math.round((zone.lo + zone.hi) / 2), note: tRir === 0 ? '첫 기록이에요. 이 횟수 근처에서 더는 못 들 정도의 무게로 해보세요' : '첫 기록이에요. 1–2개 더 할 수 있을 정도의 무게로 해보세요', kind: 'start' };
   }
   const ws = workingSets(last);
-  const top = ws.reduce((m, s) => Math.max(m, s.weight ?? 0), 0);
-  const topSets = ws.filter((s) => (s.weight ?? 0) === top);
+  // 보조 머신은 보조 무게가 적을수록 잘한 세트
+  const top = ex.metric === 'assisted' ? Math.min(...ws.map((s) => s.weight ?? Infinity).filter(Number.isFinite), Infinity) : ws.reduce((m, s) => Math.max(m, s.weight ?? 0), 0);
+  if (!Number.isFinite(top)) return { weight: null, reps: Math.max(...ws.map((s) => s.reps ?? 0)) + 1, note: '가장 잘한 세트보다 1회 더 해보세요', kind: 'reps' };
+  const topSets = ws.filter((s) => (ex.metric === 'assisted' ? s.weight : s.weight ?? 0) === top);
   // "1회 더"의 기준은 가장 잘한 세트(보통 첫 세트) — 가장 못한 세트 기준이면 50·50·30회에서 31회 같은 이상한 목표가 나온다
-  const bestReps = Math.max(...topSets.map((s) => s.reps ?? s.seconds ?? 0));
-  if (ex.metric === 'bodyweight' || ex.metric === 'hold' || ex.metric === 'cardio' || ex.metric === 'carry') {
-    return { weight: top || null, reps: bestReps + (ex.metric === 'hold' ? 5 : 1), note: ex.metric === 'hold' ? '가장 잘한 세트보다 5초 더 버텨보세요' : '가장 잘한 세트보다 1회 더 해보세요', kind: 'reps' };
+  const bestReps = Math.max(...topSets.map((s) => s.reps ?? 0));
+  if (ex.metric === 'bodyweight') {
+    return { weight: top || null, reps: bestReps + 1, note: '가장 잘한 세트보다 1회 더 해보세요', kind: 'reps' };
   }
   if (ex.metric === 'assisted') {
-    if (bestReps >= repMax) return { weight: Math.max(0, top - step), reps: repMin, note: `보조 무게를 ${fmtW(step, u)} 줄여보세요`, kind: 'increase' };
+    if (bestReps >= repMax && top > 0) return { weight: Math.max(0, top - step), reps: repMin, note: `보조 무게를 ${fmtW(step, u)} 줄여보세요`, kind: 'increase' };
     return { weight: top, reps: bestReps + 1, note: '같은 보조 무게로 가장 잘한 세트보다 1회 더', kind: 'reps' };
   }
   // ── 무게 × 반복 종목: 추정 1RM 기반 ──
@@ -157,8 +162,26 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
   };
 }
 
-/** 최근 3번 기록에서 e1RM이 오르지 않으면 정체 */
-export function isStalled(sessions: Session[], exerciseId: string, before = Infinity) {
+/** 시간·거리 종목의 다음 목표 (reps 칸에 분·초·m을 담는다) */
+function suggestTimed(ex: Exercise, last: SessionEntry | null): Suggestion {
+  const ws = last ? workingSets(last) : [];
+  if (ex.metric === 'cardio') {
+    const min = Math.round(Math.max(0, ...ws.map((s) => s.seconds ?? 0)) / 60);
+    return min > 0 ? { weight: null, reps: min + 1, note: '지난번보다 1분 더 해보세요', kind: 'reps' } : { weight: null, reps: 20, note: '첫 기록이에요. 말할 수 있을 정도의 속도로 시작해 보세요', kind: 'start' };
+  }
+  if (ex.metric === 'hold') {
+    const sec = Math.max(0, ...ws.map((s) => s.seconds ?? 0));
+    return sec > 0 ? { weight: null, reps: sec + 5, note: '가장 오래 버틴 세트보다 5초 더 버텨보세요', kind: 'reps' } : { weight: null, reps: 30, note: '첫 기록이에요. 자세가 무너지기 전까지 버텨보세요', kind: 'start' };
+  }
+  const top = ws.reduce((m, s) => Math.max(m, s.weight ?? 0), 0);
+  const dist = Math.max(0, ...ws.filter((s) => (s.weight ?? 0) === top).map((s) => s.distance ?? 0));
+  return dist > 0 ? { weight: top || null, reps: dist + 5, note: '같은 무게로 5m 더 가보세요', kind: 'reps' } : { weight: top || null, reps: 20, note: '첫 기록이에요. 자세가 무너지지 않을 무게로 해보세요', kind: 'start' };
+}
+
+/** 최근 3번 기록에서 e1RM이 오르지 않으면 정체. 무게×횟수 종목만(보조 머신은 무게가 줄수록 는 것이라 1RM으로 못 본다) */
+export function isStalled(sessions: Session[], ex: Exercise, before = Infinity) {
+  if (ex.metric !== 'weight_reps') return false;
+  const exerciseId = ex.id;
   const vals: number[] = [];
   const sorted = sessions.filter((s) => s.endedAt && s.startedAt < before).sort((a, b) => b.startedAt - a.startedAt);
   for (const s of sorted) {

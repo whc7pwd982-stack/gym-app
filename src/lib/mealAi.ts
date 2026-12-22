@@ -1,5 +1,6 @@
 import { foodTableText, matchFoods, type FoodRow } from './foodTable';
 import type { Part } from './ai';
+import { parseJson } from './json';
 import type { MealItem } from '../types';
 
 /** 식단 분석(사진·메모 → 음식별 칼로리). 앱과 테스트 스크립트(scripts/live-meals.ts)가 같이 쓴다 */
@@ -80,13 +81,6 @@ const PHOTO_SCHEMA = {
   required: ['look', ...MEAL_SCHEMA.required],
   propertyOrdering: ['look', 'title', 'items'],
 };
-/** 가끔 ```json 으로 감싸서 오므로 { … } 부분만 꺼내서 읽는다 */
-function parseJson(t: string) {
-  try { return JSON.parse(t); } catch { /* 아래에서 다시 */ }
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b <= a) throw new Error('AI 답을 읽지 못했어요. 다시 해 주세요');
-  return JSON.parse(t.slice(a, b + 1));
-}
 
 export async function analyzeMeal(memo: string, ph: MealPhoto | null, ask: AskFn): Promise<{ title: string; items: MealItem[]; table: FoodRow[] }> {
   // 프랜차이즈·보충제는 앱에 넣어 둔 공식 영양정보표를 먼저 붙인다(메모에 이름이 있으면)

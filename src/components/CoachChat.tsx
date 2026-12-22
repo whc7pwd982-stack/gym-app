@@ -1,6 +1,6 @@
 import { ArrowUp, Check, ChevronDown, ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { getSettings, saveSettings, useSettings } from '../db';
+import { patchSettings, useSettings } from '../db';
 import { clearChat, sendChat, useChat } from '../lib/chat';
 import { useCoachFacts } from '../lib/coach';
 import { TONES, toneOf, type CoachTone } from '../lib/coachPrompt';
@@ -20,7 +20,7 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   const pick = async (id: CoachTone) => {
     setPicking(false);
     if (id === tone.id) return;
-    await saveSettings({ ...(await getSettings()), coachTone: id });
+    await patchSettings({ coachTone: id });
     toast(`이제 ${toneOf(id).name} 말투로 답해요`);
   };
   const [q, setQ] = useState('');

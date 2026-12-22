@@ -2,14 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
-import { fmtU, numU, unitFor } from '../lib/units';
-import { filledDrops } from '../lib/drops';
+import { fmtU, fmtW, numU, unitFor } from '../lib/units';
+import { filledDrops, setText } from '../lib/drops';
 import { workingSets } from '../lib/progression';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
 import { inRange, muscleSets, weekStart } from '../lib/feedback';
 import { recordsOf, type LiftRecord } from '../lib/records';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
+import { useSelectedDay } from '../lib/today';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
 import { LogEditor } from './LogEditor';
@@ -22,8 +23,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
   const map = useExerciseMap();
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').toArray(), [], []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
-  const today = dayStartOf(Date.now());
-  const [sel, setSel] = useState(today);
+  const [sel, setSel, today] = useSelectedDay();
   const [monthView, setMonthView] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -41,8 +41,8 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
   const ws = weekStart();
   const thisWeek = inRange(sessions, ws, ws + 7 * DAY);
   const weekly = useMemo(() => muscleSets(thisWeek, map), [thisWeek, map]);
-  // 지난주 같은 요일·시점까지와 비교
-  const lastWeek = useMemo(() => muscleSets(inRange(sessions, ws - 7 * DAY, Date.now() - 7 * DAY), map), [sessions, ws, map]);
+  // 지난주 같은 요일까지와 비교 (기록은 그날 정오로 저장되므로 하루 단위로 자른다)
+  const lastWeek = useMemo(() => muscleSets(inRange(sessions, ws - 7 * DAY, today - 6 * DAY), map), [sessions, ws, today, map]);
   const settings = useSettings();
 
   const start = (routineId: number | null) => {
@@ -100,7 +100,8 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
             const u = unitFor(ex, settings);
             const ws2 = workingSets(e);
             const sameW = ws2.every((y) => y.weight === ws2[0].weight);
-            const summary = ex?.metric === 'hold' ? ws2.map((y) => `${y.seconds ?? 0}초`).join(' · ')
+            const timed = ex?.metric === 'hold' || ex?.metric === 'cardio' || ex?.metric === 'carry';
+            const summary = timed ? ws2.map((y) => setText(ex, y, u, fmtW)).join(' · ')
               : sameW && ws2[0].weight ? `${fmtU(ws2[0].weight, u)}${u} × ${ws2.map((y) => y.reps ?? '').join(' · ')}`
               : ws2.map((y) => (y.weight ? `${fmtU(y.weight, u)}×${y.reps ?? ''}` : `${y.reps ?? ''}`)).join(' · ');
             // 드롭세트는 목록에선 개수만(자세한 무게·횟수는 종목 상세에서)

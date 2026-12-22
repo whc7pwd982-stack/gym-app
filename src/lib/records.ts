@@ -51,7 +51,7 @@ function best(e: Exercise, now: Row[], old: Row[], u: WUnit): Omit<LiftRecord, '
     const a = top(now, sec), b = top(old, sec);
     return a && b && sec(a) > sec(b) ? { kind: 'time', value: sec(a), now: `${sec(a)}초`, gain: `+${sec(a) - sec(b)}초`, prev: `이전 최고 ${sec(b)}초`, prevAt: b.t } : null;
   }
-  const valid = (r: Row) => Number.isFinite(r.w) && (e.metric === 'carry' ? (r.x.distance ?? 0) > 0 : r.r > 0) && (e.metric === 'bodyweight' || r.w !== 0);
+  const valid = (r: Row) => Number.isFinite(r.w) && (e.metric === 'carry' ? (r.x.distance ?? 0) > 0 : r.r > 0) && (e.metric === 'bodyweight' || e.metric === 'assisted' || r.w !== 0);
   const n = now.filter(valid), o = old.filter(valid);
   if (!n.length || !o.length) return null;
   const label = (w: number) => (e.metric === 'assisted' ? `보조 ${fmtW(-w, u)}` : e.metric === 'bodyweight' ? (w > 0 ? `+${fmtW(w, u)}` : '맨몸') : fmtW(w, u));

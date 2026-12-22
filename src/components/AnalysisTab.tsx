@@ -7,6 +7,7 @@ import { useExerciseMap } from '../lib/exercises';
 import { addMonths, allExerciseFeedback, monthStart, summarize, weekStart } from '../lib/feedback';
 import { workingSets } from '../lib/progression';
 import { searchExercises } from '../lib/search';
+import { dayStartOf } from '../lib/session';
 import { BIG_LIFTS, e1rmSeries, rmTable } from '../lib/strength';
 import { fmtU, numU, unitFor } from '../lib/units';
 import type { Session } from '../types';
@@ -110,7 +111,7 @@ function PeriodView({ mode, setMode, sessions }: { mode: 'week' | 'month'; setMo
 
   const settings = useSettings();
   const cur = useMemo(() => summarize(sessions, map, range.from, range.to, settings.smithBarKg), [sessions, map, range, settings.smithBarKg]);
-  const prev = useMemo(() => summarize(sessions, map, range.prevFrom, isCurrent ? range.prevFrom + (Date.now() - range.from) : range.from, settings.smithBarKg), [sessions, map, range, isCurrent, settings.smithBarKg]);
+  const prev = useMemo(() => summarize(sessions, map, range.prevFrom, isCurrent ? Math.min(range.from, range.prevFrom + (dayStartOf(Date.now()) + DAY - range.from)) : range.from, settings.smithBarKg), [sessions, map, range, isCurrent, settings.smithBarKg]);
   const prevLabel = `${mode === 'week' ? '지난주' : '지난달'}${isCurrent ? ' 같은 시점' : ''}`;
 
   return (

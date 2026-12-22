@@ -16,7 +16,7 @@ export function draftLog(day: number, r: Routine | null): Session {
   const entries: SessionEntry[] = (r?.items ?? []).map((it) => ({
     uid: uid(), exerciseId: it.exerciseId, repMin: it.repMin, repMax: it.repMax, restSec: it.restSec, group: it.group,
     sets: planOf(it).map((p) => {
-      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null, drops: p.drops?.length ? p.drops.map((d) => ({ ...d })) : undefined };
+      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: BUILTIN_MAP.get(it.exerciseId)?.metric === 'carry' ? null : p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null, drops: p.drops?.length ? p.drops.map((d) => ({ ...d })) : undefined };
       x.done = isFilled(x);
       return x;
     }),

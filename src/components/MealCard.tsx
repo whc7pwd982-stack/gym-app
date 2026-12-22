@@ -9,7 +9,7 @@ import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { useDailyTargets } from '../lib/targets';
 import type { Meal, MealItem } from '../types';
-import { Sheet, toast } from './ui';
+import { NumCell, Sheet, toast } from './ui';
 
 const sum = (items: MealItem[], k: keyof Omit<MealItem, 'name' | 'amount'>) => Math.round(items.reduce((a, x) => a + (Number(x[k]) || 0), 0));
 
@@ -42,11 +42,14 @@ export function MealCard({ day }: { day: number }) {
   const closeAsk = () => { if (asking === 'fav') setNote(''); setAsking(null); setPhoto(null); };
   const askFav = () => { setManaging(false); setPhoto(null); setNote(''); setAsking('fav'); };
   /** 창은 바로 닫고 분석은 뒤에서. 끝나면 자동 저장 → 목록에서 눌러 고칠 수 있다 */
+  const tapped = useRef(false); // 두 번 눌러도 한 번만 분석
   const analyze = async () => {
-    if (!photo && !note.trim()) return;
+    if (tapped.current || (!photo && !note.trim())) return;
+    tapped.current = true;
+    setTimeout(() => { tapped.current = false; }, 500);
     const ph = photo, memo = note.trim(), date = key, time = Date.now(), fav = asking === 'fav';
-    const thumb = ph ? (await imageToBase64(await (await fetch(ph.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
     setAsking(null); setPhoto(null); setNote('');
+    const thumb = ph ? (await imageToBase64(await (await fetch(ph.dataUrl)).blob(), 240, 0.7)).dataUrl : undefined;
     toast('AI가 분석 중이에요. 다른 화면에 가도 돼요');
     runJob(fav ? { kind: 'fav', label: 'AI 음식 계산' } : { kind: 'meal', label: 'AI 식단 분석', date, thumb }, async () => {
       const r = await analyzeMeal(memo, ph, askGemini);
@@ -176,7 +179,6 @@ function MealEditor({ meal, onClose, fav }: { meal: Meal; onClose: () => void; f
   const [m, setM] = useState<Meal>(meal);
   const favs = useFavMeals();
   const setItem = (i: number, p: Partial<MealItem>) => setM({ ...m, items: m.items.map((x, j) => (j === i ? { ...x, ...p } : x)) });
-  const num = (v: string) => (v === '' ? 0 : Math.max(0, Number(v.replace(',', '.')) || 0));
   const save = async () => {
     const items = m.items.filter((x) => x.name.trim());
     if (!items.length) { toast(fav ? '음식 이름을 적어 주세요' : '음식을 하나 이상 남겨 주세요'); return; }
@@ -188,7 +190,7 @@ function MealEditor({ meal, onClose, fav }: { meal: Meal; onClose: () => void; f
       onClose();
       return;
     }
-    await db.meals.put({ ...m, items });
+    await db.meals.put({ ...m, title: m.title.trim() || items.map((x) => x.name.trim()).join(', '), items });
     toast(meal.id ? '식단을 고쳤어요' : '식단을 저장했어요');
     onClose();
   };
@@ -223,7 +225,7 @@ function MealEditor({ meal, onClose, fav }: { meal: Meal; onClose: () => void; f
           <div className="meal-nums">
             {(['kcal', 'protein', 'carbs', 'fat'] as const).map((k) => (
               <label key={k}><span>{k === 'kcal' ? 'kcal' : k === 'protein' ? '단백질 g' : k === 'carbs' ? '탄수 g' : '지방 g'}</span>
-                <input className="cell filled" inputMode="decimal" value={String(x[k])} onChange={(e) => setItem(i, { [k]: num(e.target.value) })} />
+                <NumCell label={`${x.name || '음식'} ${k}`} value={Number(x[k]) || 0} placeholder="0" onChange={(v) => setItem(i, { [k]: v ?? 0 })} />
               </label>
             ))}
           </div>

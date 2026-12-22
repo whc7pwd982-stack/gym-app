@@ -68,6 +68,14 @@ export async function saveSettings(s: Settings) {
   await db.kv.put({ key: 'settings', value: s });
 }
 
+/** 바꿀 항목만 최신 설정에 합쳐 저장. 화면이 들고 있던 옛 설정으로 방금 바꾼 다른 항목을 덮어쓰지 않게 */
+export function patchSettings(p: Partial<Settings> | ((s: Settings) => Partial<Settings>)) {
+  return db.transaction('rw', db.kv, async () => {
+    const s = await getSettings();
+    await saveSettings({ ...s, ...(typeof p === 'function' ? p(s) : p) });
+  });
+}
+
 export function useSettings(): Settings {
   const row = useLiveQuery(() => db.kv.get('settings'), []);
   return useMemo(() => ({ ...DEFAULT_SETTINGS, ...((row?.value as Settings) ?? {}) }), [row]);
@@ -83,7 +91,7 @@ export async function saveBodyweight(date: string, kg: number | null) {
   const latest = await db.bodyweights.orderBy('date').last();
   const s = await getSettings();
   const next = latest?.kg ?? s.bodyweight;
-  if (next !== s.bodyweight) await saveSettings({ ...s, bodyweight: next });
+  if (next !== s.bodyweight) await patchSettings({ bodyweight: next });
 }
 
 /** 기준 날짜 이전(포함) 가장 최근 체중 기록 */

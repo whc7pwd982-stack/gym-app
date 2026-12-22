@@ -103,5 +103,9 @@ export function adjustHint(actual: number | null, range: [number, number] | null
   if (actual >= lo - 0.05 && actual <= hi + 0.05) return { kcal: 0, text: '목표 범위 안이에요. 지금대로 유지하세요.' };
   const gap = actual < lo ? lo - actual : hi - actual; // 양수 = 더 먹기
   const kcal = Math.max(-250, Math.min(250, Math.round((gap * kg * 0.01 * 7700) / 7 / 50) * 50)) || (gap > 0 ? 100 : -100);
-  return { kcal, text: kcal > 0 ? `목표보다 덜 늘고 있어요. 하루 ${kcal}kcal 더 먹어보세요.` : `목표보다 빨리 ${actual > 0 ? '늘고' : '빠지고'} 있어요. 하루 ${-kcal}kcal 줄여보세요.` };
+  // 어느 쪽으로 어긋났는지는 목표가 증량인지 감량인지에 따라 다르다
+  const what = kcal > 0
+    ? (actual >= 0 ? '목표보다 덜 늘고 있어요' : lo < 0 ? '목표보다 빨리 빠지고 있어요' : '늘어야 하는데 빠지고 있어요')
+    : (actual > 0.05 ? (hi > 0 ? '목표보다 빨리 늘고 있어요' : '빠져야 하는데 늘고 있어요') : actual > -0.05 ? '빠져야 하는데 그대로예요' : '목표보다 천천히 빠지고 있어요');
+  return { kcal, text: `${what}. 하루 ${Math.abs(kcal)}kcal ${kcal > 0 ? '더 먹어보세요' : '줄여보세요'}.` };
 }
