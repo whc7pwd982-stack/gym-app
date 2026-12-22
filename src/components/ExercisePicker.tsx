@@ -127,7 +127,7 @@ function CustomExerciseForm({ onClose, initialName }: { onClose: () => void; ini
           <option value="assisted">보조 머신 (보조 무게 × 반복)</option>
           <option value="hold">버티기 (초)</option>
           <option value="carry">무게 × 거리</option>
-          <option value="cardio">유산소 (분 · km)</option>
+          <option value="cardio">유산소 (시간 · 거리)</option>
         </select>
       </label>
       <div className="field-label" style={{ marginBottom: 4 }}>자극 부위</div>

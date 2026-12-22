@@ -39,6 +39,13 @@ export interface PlanSet {
   drops?: DropSet[];
   seconds?: number | null;
   distance?: number | null;
+  /** 유산소: 속도 km/h, 경사 %, 기구 레벨, 1분에 오른 계단 수, 분당 회전수, 기구에 나온 칼로리 */
+  speed?: number | null;
+  incline?: number | null;
+  level?: number | null;
+  spm?: number | null;
+  rpm?: number | null;
+  kcal?: number | null;
 }
 
 export interface RoutineItem {
@@ -69,6 +76,13 @@ export interface SetLog {
   rir: number | null;
   seconds: number | null;
   distance: number | null;
+  /** 유산소: 속도 km/h, 경사 %, 기구 레벨, 1분에 오른 계단 수, 분당 회전수, 기구에 나온 칼로리 */
+  speed?: number | null;
+  incline?: number | null;
+  level?: number | null;
+  spm?: number | null;
+  rpm?: number | null;
+  kcal?: number | null;
   done: boolean;
   warmup: boolean;
   /** 이 세트에 이어 한 드롭세트. 1RM·다음 목표에는 안 쓰고 볼륨에만 더한다. 근육별 세트 수는 묶음 전체를 1세트로 */
@@ -128,6 +142,8 @@ export interface Settings {
   targetRir: number;
   /** 종목별 봉 설정 (바벨컬은 고정 바벨, 벤치는 20kg 봉 등) */
   barPrefs?: Record<string, BarPref>;
+  /** 러닝머신 속도를 km/h 대신 페이스로 적기 */
+  treadmillPace?: boolean;
   /** AI 코치 성격 (없으면 다정한 트레이너) */
   coachTone?: CoachTone;
   /** 식단 목표 직접 수정값 */

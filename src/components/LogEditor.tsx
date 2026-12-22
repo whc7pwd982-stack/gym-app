@@ -9,6 +9,8 @@ import { diffWithRoutine, move, uid, writeBackWith } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup, type SsInfo } from '../lib/superset';
 import { newRecords, type LiftRecord } from '../lib/records';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
+import { cardioExtras, cardioKind, cardioText } from '../lib/cardio';
+import { CardioCell, CardioHead } from './CardioCells';
 import { nextDrop } from '../lib/drops';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
@@ -78,7 +80,7 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
   };
   const save = async () => {
     if (st.sets === 0 && s.entries.every((e) => e.sets.every((x) => !isFilled(x)))) {
-      alert('입력한 세트가 없어요. 무게·횟수를 적고 저장해 주세요.');
+      alert('입력한 세트가 없어요. 무게·횟수나 시간을 적고 저장해 주세요.');
       return;
     }
     // 루틴으로 만든 기록인데 루틴 값과 다르게 했으면, 루틴에도 반영할지 묻는다
@@ -198,7 +200,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
   const smithPlates = smith && sug.weight != null ? platesPerSide(sug.weight, smithBar, u) : null;
   const [choosingBar, setChoosingBar] = useState(false);
   const hasW = m === 'weight_reps' || m === 'assisted' || m === 'bodyweight' || m === 'carry';
-  const repLabel = m === 'hold' ? '초' : m === 'cardio' ? '분' : m === 'carry' ? 'm' : '회';
+  const repLabel = m === 'hold' ? '초' : m === 'carry' ? 'm' : '회';
   const wLabel = m === 'assisted' ? `보조${u}` : m === 'bodyweight' ? `+${u}` : isPairedDumbbell(ex) ? `한 손 ${u}` : u;
   /** 이 종목만 kg ⇄ lb 바꾸기 (봉 설정은 새 단위 기본값으로 되돌림) */
   const toggleUnit = async () => {
@@ -236,9 +238,10 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
   }) }));
   const copyPrev = () => prev && onChange((e) => ({
     ...e,
-    sets: workingSets(prev.entry).map((x) => ({ ...emptySet(), weight: x.weight, reps: x.reps, rir: x.rir, seconds: x.seconds, distance: x.distance, done: isFilled(x), drops: x.drops?.length ? x.drops.map((d) => ({ ...d })) : undefined })),
+    sets: workingSets(prev.entry).map((x) => ({ ...emptySet(), weight: x.weight, reps: x.reps, rir: x.rir, seconds: x.seconds, distance: x.distance, ...cardioExtras(x), done: isFilled(x), drops: x.drops?.length ? x.drops.map((d) => ({ ...d })) : undefined })),
   }));
 
+  const cardio = m === 'cardio' ? cardioKind(ex) : null;
   let n = 0;
   const grid = `set-grid ${!hasW ? 'no-w' : ''} ${canDrop ? 'with-drop' : ''}`;
   return (
@@ -258,8 +261,8 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
       {/* 오늘 목표: 큰 숫자 + 1RM 상승 한 줄. 긴 설명은 첫 기록·정체일 때만 */}
       <div className="target">
         <div className="target-label">{stalled ? '오늘 목표 · 세트 1개 더' : '오늘 목표'}</div>
-        <div className="target-num">
-          {sug.weight != null && <>{m === 'bodyweight' ? '+' : ''}{fmtU(sug.weight, u)}<small>{m === 'assisted' ? `${u} 보조` : u}</small>× </>}{sug.reps}<small>{repLabel}</small>
+        <div className={`target-num ${cardio ? 'cardio' : ''}`}>
+          {cardio && sug.set ? cardioText(ex, sug.set, settings.treadmillPace ? 'only' : undefined) : <>{sug.weight != null && <>{m === 'bodyweight' ? '+' : ''}{fmtU(sug.weight, u)}<small>{m === 'assisted' ? `${u} 보조` : u}</small>× </>}{sug.reps}<small>{repLabel}</small></>}
         </div>
         {sug.e1rmFrom && sug.e1rmTo && sug.e1rmTo > sug.e1rmFrom
           ? <div className="target-up">▲ 추정 1RM {fmtU(sug.e1rmFrom, u)} → {fmtW(sug.e1rmTo, u)}</div>
@@ -281,7 +284,21 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
         )}
       </div>
 
-      <div className={grid}>
+      {cardio ? (
+        <div className="set-grid" style={{ gridTemplateColumns: `22px repeat(${cardio.fields.length}, 1fr)${cardio.calc ? ' 62px' : ''}` }}>
+          <span className="set-h">세트</span>
+          {cardio.fields.map((f) => <CardioHead key={f.k} f={f} />)}
+          {cardio.calc && <span className="set-h" style={{ textAlign: 'right' }}>{cardio.calc.label}</span>}
+          {en.sets.map((x, i) => {
+            if (!x.warmup) n++;
+            return [
+              <button key={`n${i}`} className={`set-no ${x.warmup ? 'warm' : ''}`} onClick={() => setSet(i, { warmup: !x.warmup })} title="눌러서 워밍업 표시">{x.warmup ? 'W' : n}</button>,
+              ...cardio.fields.map((f) => <CardioCell key={f.k + i} f={f} x={x} sug={sug.set} onChange={(p) => setSet(i, p)} />),
+              cardio.calc && <span key={`c${i}`} className="set-e1rm" style={{ whiteSpace: 'nowrap' }}>{cardio.calc.of(x) ?? '–'}</span>,
+            ];
+          })}
+        </div>
+      ) : <div className={grid}>
         <span className="set-h">세트</span>
         {hasW && <button className="set-h unit-toggle" onClick={toggleUnit} aria-label="이 종목 무게 단위 바꾸기">{wLabel} ⇄</button>}
         <span className="set-h">{repLabel}</span>
@@ -291,12 +308,12 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
           if (!x.warmup) n++;
           const v = m === 'weight_reps' && x.done && !x.warmup ? e1rmOf(x) : null;
           const pr = v != null && best > 0 && v > best;
-          const repVal = m === 'hold' ? x.seconds : m === 'cardio' ? (x.seconds == null ? null : Math.round(x.seconds / 60)) : m === 'carry' ? x.distance : x.reps;
+          const repVal = m === 'hold' ? x.seconds : m === 'carry' ? x.distance : x.reps;
           return [
             <button key={`n${i}`} className={`set-no ${x.warmup ? 'warm' : ''}`} onClick={() => setSet(i, { warmup: !x.warmup })} title="눌러서 워밍업 표시">{x.warmup ? 'W' : n}</button>,
             hasW && <NumCell key={`w${i}`} label="무게" value={x.weight == null ? null : numU(x.weight, u)} placeholder={sug.weight != null ? fmtU(sug.weight, u) : '–'} onChange={(val) => setSet(i, { weight: val == null ? null : fromU(val, u) })} />,
             <NumCell key={`r${i}`} label={repLabel} decimal={false} value={repVal} placeholder={String(sug.reps)}
-              onChange={(val) => setSet(i, m === 'hold' ? { seconds: val } : m === 'cardio' ? { seconds: val == null ? null : val * 60 } : m === 'carry' ? { distance: val } : { reps: val })} />,
+              onChange={(val) => setSet(i, m === 'hold' ? { seconds: val } : m === 'carry' ? { distance: val } : { reps: val })} />,
             <span key={`e${i}`} className={`set-e1rm ${pr ? 'pr' : ''}`}>{v ? <>{Math.round(numU(v, u))}{pr && <span className="pr-badge">PR</span>}</> : x.done ? '–' : ''}</span>,
             canDrop && <button key={`d${i}`} className={`drop-btn ${x.drops?.length ? 'on' : ''}`} onClick={() => addDrop(i)} aria-label={`${n}세트에 드롭 추가`}>↘</button>,
             canDrop && !!x.drops?.length && (
@@ -313,7 +330,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
             ),
           ];
         })}
-      </div>
+      </div>}
       {choosingBar && (
         <Sheet title={`${ex.name} · 어떤 봉으로 하나요?`} onClose={() => setChoosingBar(false)}>
           <p className="muted small" style={{ marginBottom: 12 }}>이 종목만 따로 기억해서 원판 조합과 다음 무게 간격을 맞춰요.</p>
@@ -334,7 +351,7 @@ function EntryCard({ ex, en, session, all, first, last, ss, pick, onInfo, onMove
         </Sheet>
       )}
       <div className="ex-foot">
-        <button className="btn sm grow" onClick={() => onChange((e) => ({ ...e, sets: [...e.sets, { ...emptySet(), weight: e.sets[e.sets.length - 1]?.weight ?? null }] }))}><Plus size={16} />세트</button>
+        <button className="btn sm grow" onClick={() => onChange((e) => ({ ...e, sets: [...e.sets, { ...emptySet(), weight: e.sets[e.sets.length - 1]?.weight ?? null, ...(cardio ? { ...cardioExtras(e.sets[e.sets.length - 1] ?? {}), kcal: null } : {}) }] }))}><Plus size={16} />세트</button>
         {en.sets.length > 1 && <button className="btn sm" onClick={() => onChange((e) => ({ ...e, sets: e.sets.slice(0, -1) }))}>－ 세트</button>}
         {prev && <button className="btn sm" onClick={copyPrev}><Copy size={15} />지난번 그대로</button>}
       </div>

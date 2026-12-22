@@ -16,6 +16,8 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
   const [ss, setSs] = useState<number | null>(init ? init.sec % 60 : null);
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState('');
+  const dateRef = useRef(v.date); // 읽는 동안 날짜를 바꿔도 바꾼 날짜를 쓴다
+  useEffect(() => { dateRef.current = v.date; }, [v.date]);
   const album = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const alive = useRef(true);
@@ -29,7 +31,7 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
       const { data, mimeType } = await imageToBase64(f, 1800, 0.85);
       const r = await readRun({ data, mimeType }, askGemini);
       if (!alive.current) return;
-      const date = r.date ?? v.date;
+      const date = r.date ?? dateRef.current;
       setV((o) => ({ ...o, date, km: r.km, hr: r.hr, cadence: r.cadence, kcal: r.kcal }));
       setMin(r.sec == null ? null : Math.floor(r.sec / 60)); setSs(r.sec == null ? null : r.sec % 60);
       const miss = [r.km == null && '거리', r.sec == null && '시간'].filter(Boolean).join('·');

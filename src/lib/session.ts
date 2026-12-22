@@ -1,4 +1,5 @@
 import type { Exercise, Routine, Session, SessionEntry, SetLog } from '../types';
+import { cardioExtras } from './cardio';
 import { volumeFactor } from './equipment';
 import { liftedOf } from './drops';
 import { BUILTIN, defaultRest } from './exercises';
@@ -16,7 +17,7 @@ export function draftLog(day: number, r: Routine | null): Session {
   const entries: SessionEntry[] = (r?.items ?? []).map((it) => ({
     uid: uid(), exerciseId: it.exerciseId, repMin: it.repMin, repMax: it.repMax, restSec: it.restSec, group: it.group,
     sets: planOf(it).map((p) => {
-      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: BUILTIN_MAP.get(it.exerciseId)?.metric === 'carry' ? null : p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null, drops: p.drops?.length ? p.drops.map((d) => ({ ...d })) : undefined };
+      const x: SetLog = { ...emptySet(), weight: p.weight ?? null, reps: BUILTIN_MAP.get(it.exerciseId)?.metric === 'carry' ? null : p.reps ?? null, seconds: p.seconds ?? null, distance: p.distance ?? null, ...cardioExtras(p), drops: p.drops?.length ? p.drops.map((d) => ({ ...d })) : undefined };
       x.done = isFilled(x);
       return x;
     }),
@@ -27,12 +28,12 @@ export function draftLog(day: number, r: Routine | null): Session {
 
 export function entryFor(e: Exercise): SessionEntry {
   const it = makeItem(e);
-  return { uid: uid(), exerciseId: e.id, repMin: it.repMin, repMax: it.repMax, restSec: defaultRest(e), sets: Array.from({ length: 3 }, emptySet) };
+  return { uid: uid(), exerciseId: e.id, repMin: it.repMin, repMax: it.repMax, restSec: defaultRest(e), sets: Array.from({ length: it.sets === 1 ? 1 : 3 }, emptySet) };
 }
 
 /** 입력된 값이 있으면 완료한 세트로 본다 */
 export function isFilled(x: SetLog) {
-  return (x.reps ?? 0) > 0 || (x.seconds ?? 0) > 0 || (x.distance ?? 0) > 0;
+  return (x.reps ?? 0) > 0 || (x.seconds ?? 0) > 0 || (x.distance ?? 0) > 0 || (x.speed ?? 0) > 0 || (x.level ?? 0) > 0 || (x.kcal ?? 0) > 0 || (x.spm ?? 0) > 0;
 }
 
 const BUILTIN_MAP = new Map(BUILTIN.map((e) => [e.id, e]));

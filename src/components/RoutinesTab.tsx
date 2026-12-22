@@ -1,3 +1,5 @@
+import { cardioKind } from '../lib/cardio';
+import { CardioCell, CardioHead } from './CardioCells';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Layers, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -94,17 +96,35 @@ export function RoutinesTab({ onLog }: { onLog: (r: Routine) => void }) {
   );
 }
 
+/** 유산소는 기구에 맞는 칸으로 */
+function CardioRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onChange: (p: PlanSet[]) => void }) {
+  const { fields } = cardioKind(ex);
+  return (
+    <div style={{ marginTop: 10 }}>
+      <div className="plan-grid" style={{ gridTemplateColumns: `30px repeat(${fields.length}, 1fr) 32px` }}>
+        <span className="set-h">세트</span>{fields.map((f) => <CardioHead key={f.k} f={f} />)}<span />
+        {plan.map((x, i) => [
+          <span key={`n${i}`} className="set-no">{i + 1}</span>,
+          ...fields.map((f) => <CardioCell key={f.k + i} f={f} x={x} onChange={(p) => onChange(plan.map((y, j) => (j === i ? { ...y, ...p } : y)))} />),
+          <button key={`x${i}`} className="icon-btn sm" disabled={plan.length <= 1} onClick={() => onChange(plan.filter((_, j) => j !== i))} aria-label="세트 삭제"><X size={16} /></button>,
+        ])}
+      </div>
+      <button className="btn sm" style={{ marginTop: 8 }} onClick={() => onChange([...plan, { ...plan[plan.length - 1] }])}><Plus size={15} />세트 추가</button>
+    </div>
+  );
+}
+
 /** 루틴에 정해 둘 세트별 무게·반복 */
 function PlanRows({ ex, plan, onChange }: { ex: Exercise; plan: PlanSet[]; onChange: (p: PlanSet[]) => void }) {
   const settings = useSettings();
   const u = unitFor(ex, settings);
   const m = ex.metric;
   const hasW = m === 'weight_reps' || m === 'assisted' || m === 'bodyweight' || m === 'carry';
-  const unit = m === 'hold' ? '초' : m === 'cardio' ? '분' : m === 'carry' ? 'm' : '회';
+  const unit = m === 'hold' ? '초' : m === 'carry' ? 'm' : '회';
   const wLabel = m === 'assisted' ? `보조${u}` : m === 'bodyweight' ? `+${u}` : isPairedDumbbell(ex) ? `한 손 ${u}` : u;
   const setAt = (i: number, p: Partial<PlanSet>) => onChange(plan.map((x, j) => (j === i ? { ...x, ...p } : x)));
-  const valOf = (x: PlanSet) => (m === 'hold' ? x.seconds ?? null : m === 'cardio' ? (x.seconds == null ? null : Math.round(x.seconds / 60)) : m === 'carry' ? x.distance ?? null : x.reps);
-  const patchVal = (v: number | null): Partial<PlanSet> => (m === 'hold' ? { seconds: v } : m === 'cardio' ? { seconds: v == null ? null : v * 60 } : m === 'carry' ? { distance: v } : { reps: v });
+  const valOf = (x: PlanSet) => (m === 'hold' ? x.seconds ?? null : m === 'carry' ? x.distance ?? null : x.reps);
+  const patchVal = (v: number | null): Partial<PlanSet> => (m === 'hold' ? { seconds: v } : m === 'carry' ? { distance: v } : { reps: v });
   return (
     <div style={{ marginTop: 10 }}>
       <div className={`plan-grid ${hasW ? '' : 'no-w'}`}>
@@ -269,7 +289,7 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
                           <button className="icon-btn sm" onClick={() => setItems(routine.items.filter((x) => x.uid !== it.uid))} aria-label="삭제"><X size={17} /></button>
                         </div>
                       </div>
-                      <PlanRows ex={e} plan={planOf(it)} onChange={(plan) => patchItem(it.uid, { plan, sets: plan.length })} />
+                      {e.metric === 'cardio' ? <CardioRows ex={e} plan={planOf(it)} onChange={(plan) => patchItem(it.uid, { plan, sets: plan.length })} /> : <PlanRows ex={e} plan={planOf(it)} onChange={(plan) => patchItem(it.uid, { plan, sets: plan.length })} />}
                     </div>
                   </div>
                   </div>

@@ -1,4 +1,5 @@
 import { db } from '../db';
+import { CARDIO_EXTRAS, cardioExtras, cardioSets, cardioStart } from './cardio';
 import type { Exercise, Goal, PlanSet, Routine, RoutineItem, Session, SessionEntry } from '../types';
 import { defaultRest, isCompound } from './exercises';
 import type { Template } from '../data/templates';
@@ -18,10 +19,10 @@ export function makeItem(e: Exercise, sets = 4, goal: Goal = 'hypertrophy'): Rou
     [repMin, repMax] = isCompound(e) ? REP_RANGES[goal].compound : REP_RANGES[goal].isolation;
   }
   if (e.metric === 'hold') [repMin, repMax] = [20, 60];
-  if (e.metric === 'cardio') [repMin, repMax] = [10, 30];
+  if (e.metric === 'cardio') { [repMin, repMax] = [10, 30]; sets = cardioSets(e, sets); }
   const mid = Math.round((repMin + repMax) / 2);
   const one: PlanSet = e.metric === 'hold' ? { weight: null, reps: null, seconds: 30 }
-    : e.metric === 'cardio' ? { weight: null, reps: null, seconds: 20 * 60 }
+    : e.metric === 'cardio' ? { weight: null, reps: null, seconds: cardioStart(e) }
     : e.metric === 'carry' ? { weight: null, reps: null, distance: 20 }
     : { weight: null, reps: mid };
   return { uid: uid(), exerciseId: e.id, sets, plan: Array.from({ length: sets }, () => ({ ...one })), repMin, repMax, restSec: defaultRest(e) };
@@ -43,10 +44,10 @@ export async function writeBackToRoutine(s: Session) {
 
 const planFrom = (en: SessionEntry): PlanSet[] => en.sets.filter((x) => x.done && !x.warmup).map((x) => {
   const drops = (x.drops ?? []).filter((d) => d.weight != null || d.reps != null);
-  return { weight: x.weight, reps: x.reps, seconds: x.seconds, distance: x.distance, ...(drops.length ? { drops: drops.map((d) => ({ ...d })) } : {}) };
+  return { weight: x.weight, reps: x.reps, seconds: x.seconds, distance: x.distance, ...cardioExtras(x), ...(drops.length ? { drops: drops.map((d) => ({ ...d })) } : {}) };
 });
 const dropsKey = (x: PlanSet) => JSON.stringify((x.drops ?? []).map((d) => [d.weight ?? null, d.reps ?? null]));
-const samePlan = (a: PlanSet[], b: PlanSet[]) => a.length === b.length && a.every((x, i) => (x.weight ?? null) === (b[i].weight ?? null) && (x.reps ?? null) === (b[i].reps ?? null) && (x.seconds ?? null) === (b[i].seconds ?? null) && (x.distance ?? null) === (b[i].distance ?? null) && dropsKey(x) === dropsKey(b[i]));
+const samePlan = (a: PlanSet[], b: PlanSet[]) => a.length === b.length && a.every((x, i) => (x.weight ?? null) === (b[i].weight ?? null) && (x.reps ?? null) === (b[i].reps ?? null) && (x.seconds ?? null) === (b[i].seconds ?? null) && (x.distance ?? null) === (b[i].distance ?? null) && CARDIO_EXTRAS.every((k) => (x[k] ?? null) === (b[i][k] ?? null)) && dropsKey(x) === dropsKey(b[i]));
 
 /** 루틴 종목마다 짝이 되는 기록. 같은 종목이 두 번 있으면 첫째는 첫째끼리, 둘째는 둘째끼리 */
 function entriesFor(items: RoutineItem[], entries: SessionEntry[]) {

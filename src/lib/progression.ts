@@ -1,3 +1,4 @@
+import { cardioStart, nextCardio, type CardioSet } from './cardio';
 import type { Exercise, Goal, Level, Session, SessionEntry, SetLog, Settings } from '../types';
 import { incrementFor } from './equipment';
 import { fmtW, unitFor } from './units';
@@ -32,9 +33,11 @@ export interface Suggestion {
   e1rmFrom?: number;
   e1rmTo?: number;
   rir?: number;
+  /** 유산소 목표 (시간·속도·거리 등) */
+  set?: Partial<CardioSet>;
 }
 
-export type ProgressOpts = { goal: Goal; level: Level } & Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'targetRir' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
+export type ProgressOpts = { goal: Goal; level: Level } & Partial<Pick<Settings, 'plateSide' | 'dumbbellStep' | 'machineStep' | 'cableStep' | 'barKg' | 'barPrefs' | 'targetRir' | 'treadmillPace' | 'unit' | 'unitPrefs' | 'lbPlateSide' | 'lbDumbbellStep' | 'lbMachineStep' | 'lbCableStep'>>;
 
 /**
  * 목표별 "근비대·근력에 효과적인 구간"
@@ -166,8 +169,9 @@ export function suggestNext(ex: Exercise, repMin: number, repMax: number, last: 
 function suggestTimed(ex: Exercise, last: SessionEntry | null): Suggestion {
   const ws = last ? workingSets(last) : [];
   if (ex.metric === 'cardio') {
-    const min = Math.round(Math.max(0, ...ws.map((s) => s.seconds ?? 0)) / 60);
-    return min > 0 ? { weight: null, reps: min + 1, note: '지난번보다 1분 더 해보세요', kind: 'reps' } : { weight: null, reps: 20, note: '첫 기록이에요. 말할 수 있을 정도의 속도로 시작해 보세요', kind: 'start' };
+    const next = nextCardio(ex, ws);
+    if (!next) return { weight: null, reps: 0, set: { seconds: cardioStart(ex) }, note: '첫 기록이에요. 무리하지 않는 정도로 시작해 보세요', kind: 'start' };
+    return { weight: null, reps: 0, set: next.set, note: next.note, kind: next.harder ? 'increase' : 'reps' };
   }
   if (ex.metric === 'hold') {
     const sec = Math.max(0, ...ws.map((s) => s.seconds ?? 0));

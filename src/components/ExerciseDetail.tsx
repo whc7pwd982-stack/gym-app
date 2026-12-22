@@ -5,6 +5,7 @@ import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'rec
 import { CATEGORY_KO, MUSCLES } from '../data/muscles';
 import { db, useSettings } from '../db';
 import { incrementFor, isPairedDumbbell, volumeFactor } from '../lib/equipment';
+import { fmtDur } from '../lib/cardio';
 import { dropText, liftedOf, setText as baseText } from '../lib/drops';
 import { useExerciseMap } from '../lib/exercises';
 import { exerciseFeedback } from '../lib/feedback';
@@ -28,12 +29,12 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
     const list = sessions
       .filter((s) => s.endedAt && s.entries.some((en) => en.exerciseId === e.id && workingSets(en).length))
       .sort((a, b) => b.startedAt - a.startedAt);
-    let sets = 0, volume = 0;
+    let sets = 0, volume = 0, seconds = 0;
     const f = volumeFactor(e);
     for (const s of list) for (const en of s.entries) if (en.exerciseId === e.id) for (const x of workingSets(en)) {
-      sets++; volume += liftedOf(e, x, settings.smithBarKg) * f;
+      sets++; seconds += x.seconds ?? 0; volume += liftedOf(e, x, settings.smithBarKg) * f;
     }
-    return { list, sets, volume: Math.round(volume) };
+    return { list, sets, volume: Math.round(volume), seconds };
   }, [sessions, e, settings.smithBarKg]);
 
   const u = unitFor(e, settings);
@@ -59,14 +60,15 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
       {/* ── 내 기록 ── */}
       <div className="section-label">내 기록</div>
       {mine.list.length === 0 ? (
-        <section className="card"><p className="muted small">아직 이 종목을 기록한 적이 없어요. 한 번 기록하면 다음 목표와 1RM 추이가 여기 나와요.</p></section>
+        <section className="card"><p className="muted small">아직 이 종목을 기록한 적이 없어요. 한 번 기록하면 {e.metric === 'weight_reps' ? '다음 목표와 1RM 추이가' : '다음 목표가'} 여기 나와요.</p></section>
       ) : (
         <>
           {fb && <section className="card" style={{ paddingTop: 6, paddingBottom: 6 }}><FeedbackList items={[fb]} /></section>}
           <div className="stats">
             <div className="stat"><div className="stat-label">한 날</div><div className="stat-value">{mine.list.length}<small>일</small></div></div>
             <div className="stat"><div className="stat-label">총 세트</div><div className="stat-value">{mine.sets}</div></div>
-            <div className="stat"><div className="stat-label">총 볼륨</div><div className="stat-value">{numU(mine.volume, u) >= 10000 ? (numU(mine.volume, u) / 1000).toFixed(1) : fmtU(mine.volume, u)}<small>{numU(mine.volume, u) >= 10000 ? (u === 'kg' ? 't' : 'k lb') : u}</small></div></div>
+            {e.metric === 'cardio' ? <div className="stat"><div className="stat-label">총 시간</div><div className="stat-value">{mine.seconds < 60 ? fmtDur(mine.seconds) : <>{Math.round(mine.seconds / 60).toLocaleString()}<small>분</small></>}</div></div>
+              : <div className="stat"><div className="stat-label">총 볼륨</div><div className="stat-value">{numU(mine.volume, u) >= 10000 ? (numU(mine.volume, u) / 1000).toFixed(1) : fmtU(mine.volume, u)}<small>{numU(mine.volume, u) >= 10000 ? (u === 'kg' ? 't' : 'k lb') : u}</small></div></div>}
           </div>
           {latest && (
             <section className="card mt">
@@ -95,7 +97,7 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
               return (
                 <div key={s.id} className="list-item" style={{ alignItems: 'flex-start' }}>
                   <div style={{ width: 54 }} className="small bold">{fmtDate(s.startedAt, { month: 'numeric', day: 'numeric' })}</div>
-                  <div className="grow small text-2" style={{ lineHeight: 1.6 }}>{sets.map(setText).join(' · ')}</div>
+                  <div className="grow small text-2" style={{ lineHeight: 1.6 }}>{sets.map(setText).join(e.metric === 'cardio' ? ' / ' : ' · ')}</div>
                 </div>
               );
             })}

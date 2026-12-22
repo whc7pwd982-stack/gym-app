@@ -226,6 +226,7 @@ button.list-item:active { background: var(--surface-2); }
 .target-num { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .target-num small { font-size: 15px; font-weight: 550; margin: 0 2px; }
 .target-up { font-size: 12px; color: var(--lift); margin-top: 2px; }
+.target-num.cardio { font-size: 21px; letter-spacing: -.02em; }
 .target-note { font-size: 12px; color: var(--hero-muted); margin-top: 4px; }
 .set-grid { display: grid; grid-template-columns: 26px 1fr 1fr 58px; column-gap: 12px; row-gap: 2px; align-items: center; padding: 4px 16px 0 16px; }
 .plan-grid { display: grid; grid-template-columns: 30px 1fr 1fr 32px; gap: 6px; align-items: center; }

@@ -1,6 +1,7 @@
 import type { DropSet, Exercise, SetLog } from '../types';
 import { incrementFor, realWeight, type EquipSettings } from './equipment';
 import type { WUnit } from '../types';
+import { cardioLogText, type CardioSet } from './cardio';
 import { fmtU } from './units';
 
 /** 드롭할 때 무게를 내리는 비율(25%) */
@@ -28,11 +29,11 @@ export function liftedOf(e: Exercise | undefined, x: SetLog, smithBarKg = 10) {
   return v;
 }
 
-/** 세트 하나를 글로: "60×8", "20분", "30초", "40×20m" (드롭은 dropText로 따로 붙인다) */
-export function setText(e: Exercise | undefined, x: Pick<SetLog, 'weight' | 'reps' | 'seconds' | 'distance'>, u: WUnit, fmt: (w: number, u: WUnit) => string = fmtU) {
+/** 세트 하나를 글로: "60×8", "20분 · 8km/h", "30초", "40×20m" (드롭은 dropText로 따로 붙인다) */
+export function setText(e: Exercise | undefined, x: Pick<SetLog, 'weight' | 'reps' | 'seconds' | 'distance'> & Partial<CardioSet>, u: WUnit, fmt: (w: number, u: WUnit) => string = fmtU) {
   const w = x.weight ? `${e?.metric === 'assisted' ? '보조 ' : e?.metric === 'bodyweight' ? '+' : ''}${fmt(x.weight, u)}×` : '';
   switch (e?.metric) {
-    case 'cardio': return `${Math.round((x.seconds ?? 0) / 60)}분`;
+    case 'cardio': return cardioLogText(e, x);
     case 'hold': return `${w}${x.seconds ?? 0}초`;
     case 'carry': return `${w}${x.distance ?? 0}m`;
     default: return `${w}${x.reps ?? ''}`;

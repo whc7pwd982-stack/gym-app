@@ -121,15 +121,17 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
             const ws2 = workingSets(e);
             const sameW = ws2.every((y) => y.weight === ws2[0].weight);
             const timed = ex?.metric === 'hold' || ex?.metric === 'cardio' || ex?.metric === 'carry';
-            const summary = timed ? ws2.map((y) => setText(ex, y, u, fmtW)).join(' · ')
+            const summary = timed ? ws2.map((y) => setText(ex, y, u, fmtW)).join(ex?.metric === 'cardio' ? ' / ' : ' · ')
               : sameW && ws2[0].weight ? `${fmtU(ws2[0].weight, u)}${u} × ${ws2.map((y) => y.reps ?? '').join(' · ')}`
               : ws2.map((y) => (y.weight ? `${fmtU(y.weight, u)}×${y.reps ?? ''}` : `${y.reps ?? ''}`)).join(' · ');
             // 드롭세트는 목록에선 개수만(자세한 무게·횟수는 종목 상세에서)
             const nDrops = ws2.reduce((a, y) => a + filledDrops(y).length, 0);
             const summaryFull = nDrops ? `${summary} + 드롭 ${nDrops}` : summary;
+            // 유산소는 글이 길어서 이름 아래 줄에 적는다
+            const below = ex?.metric === 'cardio';
             return (
-              <button key={e.uid} className="list-item" onClick={() => setEditing(x)}>
-                <span className="grow list-title newrec-name"><span className="ellipsis">{ex?.name ?? e.exerciseId}</span>{dayRecords.has(`${x.id}:${e.exerciseId}`) && <Trophy size={15} className="newrec-cup" aria-label="신기록" />}</span>
+              <button key={e.uid} className="list-item" style={below ? { flexWrap: 'wrap', rowGap: 2 } : undefined} onClick={() => setEditing(x)}>
+                <span className="grow list-title newrec-name" style={below ? { flexBasis: '100%' } : undefined}><span className="ellipsis">{ex?.name ?? e.exerciseId}</span>{dayRecords.has(`${x.id}:${e.exerciseId}`) && <Trophy size={15} className="newrec-cup" aria-label="신기록" />}</span>
                 <span className="small muted tnum">{summaryFull}</span>
               </button>
             );

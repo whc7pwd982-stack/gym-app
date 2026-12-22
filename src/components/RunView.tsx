@@ -75,7 +75,7 @@ export function RunView() {
       <div className="list">
         {(more ? list : list.slice(0, 10)).map((r) => (
           <button key={r.id} className="list-item" onClick={() => setEdit(r)}>
-            <span className="grow"><span className="list-title" style={{ display: 'block' }}>{fmtDist(r.km)}km</span><span className="list-sub">{fmtDate(runTime(r.date))} · {fmtTime(r.sec)}</span></span>
+            <span className="grow"><span className="list-title" style={{ display: 'block' }}>{fmtDist(r.km)}km</span><span className="list-sub">{r.date.slice(0, 4) !== String(new Date().getFullYear()) && `${r.date.slice(0, 4)}년 `}{fmtDate(runTime(r.date))} · {fmtTime(r.sec)}</span></span>
             <b className="tnum">{fmtPace(paceOf(r))}</b><ChevronRight size={18} className="chev" />
           </button>
         ))}

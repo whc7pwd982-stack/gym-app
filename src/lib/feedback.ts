@@ -3,6 +3,7 @@ import type { Exercise, MuscleCode, Session } from '../types';
 import { volumeFactor } from './equipment';
 import { liftedOf } from './drops';
 import { credits } from './exercises';
+import { cardioText } from './cardio';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type ProgressOpts } from './progression';
 import { e1rmOf } from './strength';
 import { fmtU, fmtW, unitFor } from './units';
@@ -73,7 +74,7 @@ export function exerciseFeedback(all: Session[], map: Map<string, Exercise>, exe
     const e = sug.e1rmFrom && sug.e1rmTo ? ` · 추정 1RM ${fmtU(sug.e1rmFrom, u)}→${fmtW(sug.e1rmTo, u)}` : '';
     return { exerciseId, name, kind: sug.weight > top ? 'weight' : 'reps', text: `다음 목표 ${target}${e}` };
   }
-  return { exerciseId, name, kind: sug.kind === 'increase' ? 'weight' : 'reps', text: sug.note };
+  return { exerciseId, name, kind: sug.kind === 'increase' ? 'weight' : 'reps', text: sug.set ? `다음 목표 ${cardioText(ex, sug.set, opts?.treadmillPace ? 'only' : undefined)} · ${sug.note}` : sug.note };
 }
 
 /** 최근 4주 동안 훈련한 종목 전체의 다음 할 일 */
