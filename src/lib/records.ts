@@ -22,6 +22,9 @@ export interface LiftRecord {
   prevAt: number;
 }
 
+/** 신기록 창에 보일 한 줄 (러닝도 같이 쓴다) */
+export type RecordLine = Omit<LiftRecord, 'kind' | 'value'>;
+
 const EPS = 0.05;
 type Row = { w: number; r: number; x: SetLog; t: number };
 

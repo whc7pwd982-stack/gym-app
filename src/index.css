@@ -480,6 +480,12 @@ select.cell { font-size: 16px; }
 .mini-seg { display: inline-flex; gap: 2px; background: var(--surface-3); border-radius: 10px; padding: 3px; flex: none; }
 .mini-seg button { height: 28px; padding: 0 14px; border-radius: 8px; font-size: 13px; font-weight: 650; color: var(--muted); }
 .mini-seg button.on { background: var(--surface); color: var(--text); }
+.utabs.five button { flex: 1 0 auto; padding-left: 2px; padding-right: 2px; font-size: 14.5px; white-space: nowrap; }
+.log-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.log-add .btn { padding: 0 8px; font-size: 16px; }
+.run-pace { margin: 10px 0; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--surface); }
+.run-extra { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+button.hero-row { text-align: left; }
 .hero-pin { color: var(--hero-muted); padding: 2px; }
 
 /* ───────── AI 코치 채팅 ───────── */

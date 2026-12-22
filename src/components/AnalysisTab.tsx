@@ -12,11 +12,14 @@ import { BIG_LIFTS, e1rmSeries, rmTable } from '../lib/strength';
 import { fmtU, numU, unitFor } from '../lib/units';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
+import { useInbody } from '../lib/inbody';
 import { CoachView } from './CoachView';
+import { InBodyTrend } from './InBodyTrend';
+import { RunView } from './RunView';
 import { Empty, fmtDate, fmtKg } from './ui';
 
 const DAY = 86400000;
-export type View = 'week' | 'month' | 'next' | 'lift' | 'coach';
+export type View = 'week' | 'month' | 'next' | 'lift' | 'run' | 'coach';
 
 export function AnalysisTab({ initialView }: { initialView?: View }) {
   const sessions = useLiveQuery(() => db.sessions.toArray(), [], []);
@@ -26,14 +29,16 @@ export function AnalysisTab({ initialView }: { initialView?: View }) {
   return (
     <>
       <div className="large-title">분석</div>
-      <div className="utabs">
+      <div className="utabs five">
         <button className={isSum ? 'on' : ''} onClick={() => setView('week')}>요약</button>
         <button className={view === 'next' ? 'on' : ''} onClick={() => setView('next')}>다음 목표</button>
         <button className={view === 'lift' ? 'on' : ''} onClick={() => setView('lift')}>1RM</button>
+        <button className={view === 'run' ? 'on' : ''} onClick={() => setView('run')}>러닝</button>
         <button className={view === 'coach' ? 'on' : ''} onClick={() => setView('coach')}>AI 코치</button>
       </div>
       {view === 'coach' ? <CoachView onExit={() => setView(period)} />
         : view === 'lift' ? <LiftView sessions={sessions} />
+        : view === 'run' ? <RunView />
         : view === 'next' ? <NextView sessions={sessions} />
         : <PeriodView key={period} mode={period} setMode={setPeriod} sessions={sessions} />}
     </>
@@ -147,8 +152,15 @@ function PeriodView({ mode, setMode, sessions }: { mode: 'week' | 'month'; setMo
       )}
 
       <WeightCard mode={mode} />
+      <InBodyCard />
     </>
   );
+}
+
+/** 인바디 변화: 2번 이상 쟀을 때만 */
+function InBodyCard() {
+  const all = useInbody();
+  return all.length > 1 ? <><div className="section-label">인바디 변화</div><InBodyTrend all={all} /></> : null;
 }
 
 /** 체중 변화: 주간 보기는 최근 8주, 월간 보기는 최근 6개월 */

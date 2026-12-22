@@ -6,6 +6,7 @@ import { checkInbody, daysSince, INBODY_FIELDS, inbodyBmr, readInbody, removeInb
 import { PHASE_INFO } from '../lib/nutrition';
 import { dateKey } from '../lib/session';
 import { useDietPlan } from '../lib/targets';
+import { InBodyTrend } from './InBodyTrend';
 import { NumCell, Sheet, toast } from './ui';
 
 const md = (d: string) => `${Number(d.slice(0, 4)) === new Date().getFullYear() ? '' : `${d.slice(0, 4)}. `}${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
@@ -38,6 +39,7 @@ export function InBodySheet({ onClose }: { onClose: () => void }) {
           })}
         </section>
       )}
+      {all.length > 1 && <><div className="section-label">변화</div><InBodyTrend all={all} /></>}
       {base && (
         <section className="card">
           <div className="stat-label">추천 목표 칼로리 · {PHASE_INFO[p.s.phase].ko}</div>
@@ -52,7 +54,7 @@ export function InBodySheet({ onClose }: { onClose: () => void }) {
         </section>
       )}
       {all.length > 0 && <>
-        <div className="section-label">기록</div>
+        <div className="section-label">지난 기록 {all.length}개</div>
         <div className="list">
           {[...all].reverse().map((r) => (
             <button key={r.date} className="list-item" onClick={() => setForm(r)}>
@@ -61,6 +63,7 @@ export function InBodySheet({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        {all.length === 1 && <p className="tiny muted" style={{ margin: '0 4px' }}>예전 결과지도 넣을 수 있어요. 검사 날짜만 그날로 맞추면 변화 그래프가 나와요.</p>}
       </>}
     </Sheet>
   );
@@ -68,6 +71,7 @@ export function InBodySheet({ onClose }: { onClose: () => void }) {
 
 function InBodyForm({ init, onClose }: { init: InBody | null; onClose: () => void }) {
   const [v, setV] = useState<InBody>(init ?? { date: dateKey(Date.now()), weight: null, muscle: null, fatMass: null, fatPct: null, bmr: null });
+  const all = useInbody();
   const [reading, setReading] = useState(false);
   const [note, setNote] = useState('');
   const cam = useRef<HTMLInputElement>(null), album = useRef<HTMLInputElement>(null);
@@ -84,7 +88,7 @@ function InBodyForm({ init, onClose }: { init: InBody | null; onClose: () => voi
       if (!alive.current) return;
       setV((o) => ({ ...r, date: r.date ?? o.date }));
       const miss = INBODY_FIELDS.filter((x) => r[x.k] == null).map((x) => x.label);
-      setNote(`결과지와 숫자가 같은지 확인하고 저장해 주세요.${r.date ? '' : ' 검사 날짜는 못 읽었어요.'}${miss.length ? ` 못 읽은 값: ${miss.join('·')}` : ''}`);
+      setNote(`결과지와 숫자가 같은지 확인하고 저장해 주세요.${r.date ? '' : ' 검사 날짜는 못 읽었으니 직접 맞춰 주세요.'}${miss.length ? ` 못 읽은 값: ${miss.join('·')}` : ''}`);
     } catch (e) {
       if (alive.current) setNote(e instanceof Error ? e.message : '사진을 읽지 못했어요');
     } finally { if (alive.current) setReading(false); }
@@ -93,6 +97,8 @@ function InBodyForm({ init, onClose }: { init: InBody | null; onClose: () => voi
   const bmr = inbodyBmr(v);
   const save = async () => {
     if (error) { toast(error, 2500); return; }
+    // 같은 날짜는 하나만 남으므로, 말없이 덮어쓰지 않는다
+    if (v.date !== init?.date && all.some((x) => x.date === v.date) && !confirm(`${md(v.date)} 인바디 기록이 이미 있어요. 새 값으로 바꿀까요? 다른 날 결과지면 취소하고 검사 날짜를 고쳐 주세요.`)) return;
     await saveInbody(v, init?.date);
     toast(bmr ? `저장했어요. 기초대사량 ${bmr.kcal.toLocaleString()}kcal` : '저장했어요', 2500);
     onClose();

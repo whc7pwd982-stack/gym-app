@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trophy } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Footprints, Plus, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
 import { fmtU, fmtW, numU, unitFor } from '../lib/units';
@@ -8,12 +8,14 @@ import { workingSets } from '../lib/progression';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
 import { inRange, muscleSets, weekStart } from '../lib/feedback';
-import { recordsOf, type LiftRecord } from '../lib/records';
+import { recordsOf, type RecordLine } from '../lib/records';
+import { fmtDist, fmtPace, fmtTime, paceOf, runRecords, runText, sumRuns, useRuns, type Run } from '../lib/runs';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
 import { useSelectedDay } from '../lib/today';
 import type { Session } from '../types';
 import { VolumeBars } from './AnalysisView';
 import { LogEditor } from './LogEditor';
+import { RunSheet } from './RunSheet';
 import { fmtDate, Sheet, toast } from './ui';
 
 const DAY = 86400000;
@@ -27,7 +29,10 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
   const [monthView, setMonthView] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [records, setRecords] = useState<{ list: LiftRecord[]; note: string } | null>(null);
+  const [records, setRecords] = useState<{ list: RecordLine[]; note: string } | null>(null);
+
+  const runs = useRuns();
+  const [runEdit, setRunEdit] = useState<Run | 'new' | null>(null);
 
   useEffect(() => { if (openDraft) { setEditing(openDraft); onOpened(); } }, [openDraft, onOpened]);
 
@@ -37,6 +42,10 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
     return m;
   }, [sessions]);
   const daySessions = byDay.get(dateKey(sel)) ?? [];
+  const runDays = useMemo(() => new Set(runs.map((r) => r.date)), [runs]);
+  const dayRuns = runs.filter((r) => r.date === dateKey(sel));
+  const runSum = sumRuns(dayRuns);
+  const active = (t: number) => byDay.has(dateKey(t)) || runDays.has(dateKey(t));
 
   const ws = weekStart();
   const thisWeek = inRange(sessions, ws, ws + 7 * DAY);
@@ -79,18 +88,29 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
       </div>
 
       <div className="day-nav">
-        {monthView ? <MonthCalendar sel={sel} setSel={setSel} has={(t) => byDay.has(dateKey(t))} /> : <WeekStrip sel={sel} setSel={setSel} has={(t) => byDay.has(dateKey(t))} />}
+        {monthView ? <MonthCalendar sel={sel} setSel={setSel} has={active} /> : <WeekStrip sel={sel} setSel={setSel} has={active} />}
       </div>
 
       {/* 그날 요약: 운동 + 먹은 칼로리 */}
-      <div className="hero">
+      {!daySessions.length && dayRuns.length ? (
+        <div className="hero">
+          <div className="hero-label">러닝{dayRuns.length > 1 ? ` ${dayRuns.length}번` : ''}</div>
+          <div className="hero-stats">
+            <div><div className="hero-big">{fmtDist(runSum.km)}<small>km</small></div><div className="hero-label">거리</div></div>
+            <div><div className="hero-big">{fmtTime(runSum.sec)}</div><div className="hero-label">시간</div></div>
+            <div><div className="hero-big">{fmtPace(runSum.pace!)}</div><div className="hero-label">페이스</div></div>
+          </div>
+          <button className="hero-row" onClick={goDiet}><span>먹은 칼로리 <b>{kcal.toLocaleString()}kcal</b>{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</span></button>
+        </div>
+      ) : <div className="hero">
         <div className="hero-label">{daySessions.length ? [...new Set(daySessions.map((x) => x.routineName))].join(' · ') : '운동 기록 없음'}</div>
         <div className="hero-stats">
           <div><div className="hero-big">{dayStats.sets}</div><div className="hero-label">세트</div></div>
           <div><div className="hero-big">{volU >= 1000 ? (volU / 1000).toFixed(1) : Math.round(volU)}<small>{volU >= 1000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><div className="hero-label">볼륨</div></div>
           <button style={{ textAlign: 'left' }} onClick={goDiet}><div className="hero-big">{kcal.toLocaleString()}<small>kcal</small></div><div className="hero-label">먹은 칼로리{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</div></button>
         </div>
-      </div>
+        {dayRuns.length > 0 && <div className="hero-row"><span>러닝 <b>{fmtDist(runSum.km)}km</b></span><span>시간 <b>{fmtTime(runSum.sec)}</b></span><span>페이스 <b>{fmtPace(runSum.pace!)}</b></span></div>}
+      </div>}
 
       {daySessions.map((x) => (
         <div key={x.id} className="list">
@@ -116,7 +136,20 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
           })}
         </div>
       ))}
-      <button className="btn primary block lg" disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록하기'}</button>
+      {dayRuns.length > 0 && (
+        <div className="list">
+          {dayRuns.map((r) => (
+            <button key={r.id} className="list-item" onClick={() => setRunEdit(r)}>
+              <span className="grow list-title newrec-name"><Footprints size={16} />러닝{runRecords(r, runs).length > 0 && <Trophy size={15} className="newrec-cup" aria-label="신기록" />}</span>
+              <span className="small muted tnum">{runText(r)} · {fmtPace(paceOf(r))}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="log-add">
+        <button className="btn primary lg" disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록'}</button>
+        <button className="btn soft lg" disabled={sel > today} onClick={() => setRunEdit('new')}><Footprints size={19} />러닝 추가</button>
+      </div>
 
       <div className="list mt">
         <BodyweightRow day={sel} />
@@ -148,6 +181,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
         </Sheet>
       )}
       {editing && <LogEditor key={editing.id ?? 'new'} initial={editing} onClose={() => setEditing(null)} onRecords={(list, note) => setRecords({ list, note })} />}
+      {runEdit && <RunSheet init={runEdit === 'new' ? null : runEdit} day={dateKey(sel)} onClose={() => setRunEdit(null)} onRecords={(list, note) => setRecords({ list, note })} />}
       {records && (
         <Sheet title="" onClose={() => setRecords(null)} footer={<button className="btn primary block" onClick={() => setRecords(null)}>확인</button>}>
           <div className="newrec-head"><span className="newrec-badge"><Trophy size={30} /></span><div className="h2">신기록 {records.list.length}개!</div><div className="small muted">{records.note}</div></div>

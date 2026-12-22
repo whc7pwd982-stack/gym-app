@@ -6,6 +6,7 @@ import { useExerciseMap } from './exercises';
 import { inRange, muscleSets, weekStart } from './feedback';
 import { activityFactor, PHASE_INFO } from './nutrition';
 import { isStalled, workingSets } from './progression';
+import { runFacts, useRuns, type Run } from './runs';
 import { dateKey, dayStartOf } from './session';
 import { e1rmOf } from './strength';
 import { useDietPlan } from './targets';
@@ -38,11 +39,13 @@ export function useCoachFacts() {
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
   const meals = useLiveQuery(() => db.meals.where('date').aboveOrEqual(dateKey(Date.now() - 13 * DAY)).toArray(), [], []);
 
-  return () => buildFacts({ sessions, routines, meals, map, plan, settings: s, bw });
+  const runs = useRuns();
+
+  return () => buildFacts({ runs, sessions, routines, meals, map, plan, settings: s, bw });
 }
 
-function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
-  sessions: Session[]; routines: { name: string; items: { exerciseId: string; sets: number; group?: string }[] }[];
+function buildFacts({ runs, sessions, routines, meals, map, plan, settings: s, bw }: {
+  runs: Run[]; sessions: Session[]; routines: { name: string; items: { exerciseId: string; sets: number; group?: string }[] }[];
   meals: { date: string; items: { kcal: number; protein: number }[] }[]; map: Map<string, Exercise>;
   plan: ReturnType<typeof useDietPlan>; settings: ReturnType<typeof useDietPlan>['s']; bw: number | null;
 }) {
@@ -63,11 +66,13 @@ function buildFacts({ sessions, routines, meals, map, plan, settings: s, bw }: {
   // 운동 빈도
   const w4 = done.filter((x) => x.startedAt >= now - 28 * DAY);
   const days4 = new Set(w4.map((x) => dateKey(x.startedAt))).size;
-  push('운동 빈도', [`최근 4주 ${days4}일 운동 (주 평균 ${r1(days4 / 4)}회). 마지막 운동: ${done.length ? relDay(done[done.length - 1].startedAt) : '없음'}`]);
+  push('웨이트 운동 빈도 (러닝은 따로)', [`최근 4주 ${days4}일 운동 (주 평균 ${r1(days4 / 4)}회). 마지막 웨이트: ${done.length ? relDay(done[done.length - 1].startedAt) : '없음'}`]);
+
+  push('러닝', runFacts(runs, (t) => relDay(t, now), now));
 
   // 최근 2주 운동 기록 (상대 날짜)
   const w2 = done.filter((x) => x.startedAt >= dayStartOf(now) - 13 * DAY);
-  push('최근 2주 운동 기록', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
+  push('최근 2주 웨이트 기록', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
     const ex = map.get(en.exerciseId); const u = unitFor(ex, s);
     const sets = workingSets(en).map((y) => setText(ex, y, u, fmtW) + dropText(y, u, fmtW)).join(', ');
     return sets ? `${ex?.name ?? en.exerciseId}(${sets})` : '';
