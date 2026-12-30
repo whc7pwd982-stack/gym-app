@@ -7,7 +7,7 @@ import type { Exercise, MuscleCode } from '../types';
 /** 열린 시트 개수. 마지막 시트가 닫힐 때만 페이지 스크롤 잠금을 푼다 (겹쳐 열고 닫는 순서가 꼬여도 안전) */
 let openSheets = 0;
 
-export function Sheet({ title, onClose, children, footer, full, right }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; full?: boolean; right?: ReactNode }) {
+export function Sheet({ title, onClose, children, footer, full, right, viewport }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; full?: boolean; right?: ReactNode; /** 키보드가 열렸을 때 보이는 영역 */ viewport?: { top: number; height: number } | null }) {
   useEffect(() => {
     // 키패드가 떠 있으면 먼저 내린다 (내려가는 도중에 시트 높이를 잘못 재는 iOS 문제 방지)
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -20,7 +20,7 @@ export function Sheet({ title, onClose, children, footer, full, right }: { title
   }, []);
   // 화면 맨 바깥(body)에 그려서, 다른 시트의 스크롤 영역 안에 갇혀 잘리지 않게 한다
   return createPortal(
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div className={`sheet-backdrop${viewport ? ' kb' : ''}`} style={viewport ? { top: viewport.top, height: viewport.height, bottom: 'auto' } : undefined} onClick={onClose}>
       <div className={`sheet ${full ? 'full' : ''}`} onClick={(e) => e.stopPropagation()} role="dialog">
         <div className="grabber" />
         <div className="sheet-head">

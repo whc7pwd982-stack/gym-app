@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Info, Plus, Search, Star } from 'lucide-react';
+import { Check, Info, MessageCircleQuestion, Plus, Search, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { CATEGORY_KO, MUSCLES, MUSCLE_ORDER } from '../data/muscles';
 import { db } from '../db';
@@ -76,12 +76,13 @@ export function ExerciseList({ onPick, picked, onInfo }: { onPick?: (e: Exercise
   );
 }
 
-export function ExercisePicker({ onClose, onDone, title = '종목 추가' }: { onClose: () => void; onDone: (ids: string[]) => void; title?: string }) {
+export function ExercisePicker({ onClose, onDone, onFind, title = '종목 추가' }: { onClose: () => void; onDone: (ids: string[]) => void; /** 이름을 몰라서 말로 찾기 */ onFind?: () => void; title?: string }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [info, setInfo] = useState<Exercise | null>(null);
   return (
     <Sheet title={title} onClose={onClose} full
       footer={<button className="btn primary block lg" disabled={!picked.length} onClick={() => onDone(picked)}>{picked.length ? `${picked.length}개 추가하기` : '종목을 선택하세요'}</button>}>
+      {onFind && !picked.length && <button className="link center-link find-link" onClick={onFind}><MessageCircleQuestion size={16} />이름을 모르겠어요</button>}
       <ExerciseList picked={new Set(picked)} onPick={(e) => setPicked((p) => (p.includes(e.id) ? p.filter((x) => x !== e.id) : [...p, e.id]))} onInfo={setInfo} />
       {info && <ExerciseInfo e={info} onClose={() => setInfo(null)} />}
     </Sheet>
@@ -91,7 +92,7 @@ export function ExercisePicker({ onClose, onDone, title = '종목 추가' }: { o
 import { ExerciseInfo } from './ExerciseDetail';
 export { ExerciseInfo };
 
-function CustomExerciseForm({ onClose, initialName }: { onClose: () => void; initialName: string }) {
+export function CustomExerciseForm({ onClose, initialName, onSaved }: { onClose: () => void; initialName: string; onSaved?: (e: Exercise) => void }) {
   const [name, setName] = useState(initialName);
   const [category, setCategory] = useState<Category>('chest');
   const [equipment, setEquipment] = useState('머신');
@@ -105,11 +106,13 @@ function CustomExerciseForm({ onClose, initialName }: { onClose: () => void; ini
   const save = async () => {
     const primary: Exercise['primary'] = {}, secondary: Exercise['secondary'] = {};
     for (const [m, w] of Object.entries(roles) as [MuscleCode, number][]) (w === 1 ? primary : secondary)[m] = w;
-    await db.customExercises.put({
+    const e: Exercise = {
       id: 'c' + Date.now().toString(36), name: name.trim(), aliases: [], en: '', equipment, category, primary, secondary,
       stretch: '', reps: metric === 'weight_reps' ? [8, 12] : null, increment: /덤벨/.test(equipment) ? 2 : 2.5, metric, hypertrophyEvidence: false, custom: true,
-    });
+    };
+    await db.customExercises.put(e);
     onClose();
+    onSaved?.(e);
   };
   return (
     <Sheet title="내 종목 만들기" onClose={onClose} footer={<button className="btn primary block lg" disabled={!name.trim() || !Object.values(roles).includes(1)} onClick={save}>저장</button>}>

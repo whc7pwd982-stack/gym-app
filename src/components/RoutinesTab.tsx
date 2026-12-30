@@ -1,7 +1,7 @@
 import { cardioKind } from '../lib/cardio';
 import { CardioCell, CardioHead } from './CardioCells';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Layers, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Copy, Layers, MessageCircleQuestion, PenLine, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TEMPLATES } from '../data/templates';
 import { db, useSettings } from '../db';
@@ -15,6 +15,7 @@ import { setLeaveGuard } from '../lib/leave';
 import { cleanGroups, groupItems, supersetInfo, ungroup } from '../lib/superset';
 import type { Exercise, PlanSet, Routine, RoutineItem, DropSet } from '../types';
 import { AnalysisView } from './AnalysisView';
+import { ExerciseFinder } from './ExerciseFinder';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
@@ -176,6 +177,7 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
   const [routine, setRoutine] = useState<Routine>(initial);
   const [dirty, setDirty] = useState(initial.id == null);
   const [picking, setPicking] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
   const [tab, setTab] = useState<'list' | 'analysis'>('list');
   const edit = (patch: Partial<Routine>) => { setRoutine((r) => ({ ...r, ...patch })); setDirty(true); };
@@ -186,6 +188,14 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
   const doGroup = () => { if (!ssPick || ssPick.size < 2) return; setItems(groupItems(routine.items, ssPick, uid())); setSsPick(null); toast('슈퍼세트로 묶었어요'); };
   const patchItem = (uid: string, p: Partial<RoutineItem>) => setItems(routine.items.map((x) => (x.uid === uid ? { ...x, ...p } : x)));
   const addIds = (ids: string[]) => setItems([...routine.items, ...ids.map((i) => map.get(i)).filter(Boolean).map((e) => makeItem(e!, 4, settings.goal))]);
+
+  // 종목 찾기 대화에서 넣고 빼기. 대화는 화면보다 오래 이어지므로 그 순간의 최신 루틴에 적용한다
+  const addFound = (e: Exercise, sets: number) => {
+    const it = makeItem(e, sets, settings.goal);
+    setRoutine((r) => ({ ...r, items: cleanGroups([...r.items, it]) })); setDirty(true);
+    return it.uid;
+  };
+  const undoFound = (id: string) => { setRoutine((r) => ({ ...r, items: cleanGroups(r.items.filter((x) => x.uid !== id)) })); setDirty(true); };
 
   const single = useMemo(() => analyze([routine], map, all, true), [routine, map, all]);
 
@@ -299,13 +309,15 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
             </>
           ) : <div className="card"><Empty title="종목을 추가해 보세요" sub="검색하거나 즐겨찾기에서 골라 담을 수 있어요" /></div>}
           <button className="btn soft block lg" onClick={() => setPicking(true)}><Plus size={20} />종목 추가</button>
+          <button className="link center-link" onClick={() => setFinding(true)}><MessageCircleQuestion size={16} />이름을 모르겠어요</button>
           {routine.items.length > 0 && <button className="btn primary block lg mt" onClick={logToday}>{dirty ? '저장하고 오늘 이 루틴으로 기록하기' : '오늘 이 루틴으로 기록하기'}</button>}
         </>
       ) : (
         <AnalysisView a={single} single map={map} onAdd={(eid) => addIds([eid])} />
       )}
 
-      {picking && <ExercisePicker onClose={() => setPicking(false)} onDone={(ids) => { addIds(ids); setPicking(false); }} />}
+      {finding && <ExerciseFinder inRoutine={routine.items.map((x) => map.get(x.exerciseId)?.name ?? '').filter(Boolean)} onAdd={addFound} onUndo={undoFound} onClose={() => setFinding(false)} />}
+      {picking && <ExercisePicker onClose={() => setPicking(false)} onFind={() => { setPicking(false); setFinding(true); }} onDone={(ids) => { addIds(ids); setPicking(false); }} />}
       {info && map.get(info) && <ExerciseInfo e={map.get(info)!} onClose={() => setInfo(null)} />}
     </>
   );

@@ -546,3 +546,22 @@ body.on-coach .jobs-pill.only-coach { display: none; }
 .newrec-name { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .newrec-cup { color: var(--warning); flex: none; }
 @keyframes newrec-pop { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); } to { transform: scale(1); opacity: 1; } }
+
+/* 운동 찾기(채팅·음성) */
+.sheet-backdrop.kb .sheet { height: 100%; max-height: 100%; border-radius: 0; animation: none; }
+.sheet-backdrop.kb .sheet-foot { padding-bottom: 10px; }
+.find-body { padding-top: 6px; }
+.find-body .bubble.ai { padding-bottom: 0; }
+.find-input { margin: 0; }
+.find-link { margin: 0 0 8px; }
+.find-examples { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.find-examples .chip { padding: 8px 13px; font-size: 13.5px; white-space: normal; text-align: left; }
+.find-options { margin: -6px 0 0; }
+.find-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 16px; margin-top: -6px; }
+.find-card.dropped, .find-card.undone { opacity: .55; }
+.find-plan { font-size: 17px; font-weight: 750; letter-spacing: -.02em; margin: 10px 0 12px; }
+.find-voice { display: flex; align-items: center; gap: 12px; min-height: 46px; }
+.find-orb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--surface-3); color: var(--text-2); transition: transform .1s linear, background .2s; }
+.find-orb.listening, .find-orb.thinking { background: var(--accent); color: var(--accent-text); }
+.find-orb.thinking { animation: orb 1s infinite alternate ease-in-out; }
+@keyframes orb { from { opacity: 1; } to { opacity: .55; } }

@@ -16,7 +16,7 @@ export async function saveAiConfig(c: AiConfig | null) {
 
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 export type Turn = { role: 'user' | 'model'; parts: Part[] };
-type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean; /** 답이 오는 대로 지금까지의 글 전체를 받는다 */ onText?: (soFar: string) => void };
+type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean; /** 답이 오는 대로 지금까지의 글 전체를 받는다 */ onText?: (soFar: string) => void; /** 필요 없어진 요청을 끊을 때 */ signal?: AbortSignal };
 
 /** Gemini 호출 (중계 서버 경유). json이면 JSON 응답을 파싱해서 돌려준다 */
 export async function askGemini(parts: Part[], opts: Opts = {}): Promise<string> {
@@ -37,6 +37,7 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   // 답이 영영 안 오면 '분석 중'에 갇히므로 2분에서 끊는다(서버가 모델을 차례로 시도해도 길어야 90초쯤)
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120000);
+  if (opts.signal?.aborted) ctrl.abort(); else opts.signal?.addEventListener('abort', () => ctrl.abort(), { once: true });
   try {
     r = await fetch(cfg.url, {
       method: 'POST',
