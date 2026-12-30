@@ -3,6 +3,7 @@ import { db, getSettings } from '../db';
 import { askGeminiChat, type Turn } from './ai';
 import { coachSystem, tidy } from './coachPrompt';
 import { runJob } from './jobs';
+import { finishLive, pushLive, stopLive } from './live';
 
 /**
  * AI 코치 대화 하나를 운동(분석 탭)과 식단(식단 탭)이 같이 쓴다.
@@ -38,7 +39,11 @@ export async function sendChat(text: string, facts: () => string, onError: (m: s
   const contents: Turn[] = msgs.map((m) => ({ role: m.role, parts: [{ text: m.text }] }));
   const system = coachSystem((await getSettings()).coachTone, facts());
   runJob({ kind: 'coach', label: 'AI 코치 답변' }, async () => {
-    const a = await askGeminiChat(contents, { system, temperature: 0.7, thinking: 'low' });
-    await append({ role: 'model', text: tidy(a), t: Date.now() });
+    const t = Date.now();
+    try {
+      const a = tidy(await askGeminiChat(contents, { system, temperature: 0.7, thinking: 'low', onText: (x) => pushLive(t, x) }));
+      await append({ role: 'model', text: a, t });
+      finishLive(t, a);
+    } catch (e) { stopLive(); throw e; }
   }, onError);
 }

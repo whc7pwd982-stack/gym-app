@@ -1,10 +1,11 @@
 import { ArrowUp, Check, ChevronDown, ChevronLeft } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { patchSettings, useSettings } from '../db';
 import { clearChat, sendChat, useChat } from '../lib/chat';
 import { useCoachFacts } from '../lib/coach';
 import { TONES, toneOf, type CoachTone } from '../lib/coachPrompt';
 import { useJobs } from '../lib/jobs';
+import { useLiveT, useLiveText } from '../lib/live';
 import { Sheet, toast } from './ui';
 
 /**
@@ -14,7 +15,8 @@ import { Sheet, toast } from './ui';
 export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => void }) {
   const msgs = useChat();
   const facts = useCoachFacts();
-  const busy = useJobs('coach').length > 0;
+  const liveT = useLiveT(); // 지금 써지고 있는 답
+  const busy = useJobs('coach').length > 0 || liveT != null;
   const tone = toneOf(useSettings().coachTone);
   const [picking, setPicking] = useState(false);
   const pick = async (id: CoachTone) => {
@@ -69,16 +71,46 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   // 대화 화면이 떠 있는 동안 표시 → 진행 팝업(코치 답변) 숨김
   useEffect(() => { document.body.classList.add('on-coach'); return () => document.body.classList.remove('on-coach'); }, []);
 
+  // 답이 써지는 동안 맨 아래를 따라간다. 위로 올려 읽기 시작하면 멈추고, 다시 맨 아래로 내리면 이어서 따라간다
+  const stick = useRef(true);
+  const at = useRef(-1); // 마지막으로 따라 내려간 위치. 지금이 이보다 위면 손으로 올린 것
+  useEffect(() => {
+    const el = open ? body.current : null;
+    const top = () => (el ? el.scrollTop : window.scrollY);
+    const max = () => (el ? el.scrollHeight - el.clientHeight : document.documentElement.scrollHeight - window.innerHeight);
+    stick.current = true; at.current = -1; // 키보드를 여닫으면 맨 아래로 간다
+    let last = top();
+    const onScroll = () => {
+      const y = top();
+      if (y < last - 2) { if (max() - y > 2) stick.current = false; /* 맨 아래인데 줄었으면 화면이 짧아진 것 */ } else if (y > last && max() - y < 40) { stick.current = true; at.current = y; }
+      last = y;
+    };
+    const src = el ?? window;
+    src.addEventListener('scroll', onScroll, { passive: true });
+    return () => src.removeEventListener('scroll', onScroll);
+  }, [open]);
+  // 글자가 그려지는 순간마다 부른다
+  const follow = () => {
+    const el = open ? body.current : null;
+    const y = () => (el ? el.scrollTop : window.scrollY);
+    if (y() < at.current - 2) stick.current = false;
+    if (!stick.current) return;
+    if (el) el.scrollTop = el.scrollHeight; else window.scrollTo(0, document.documentElement.scrollHeight);
+    at.current = y();
+  };
+
   // 새 메시지가 오면 페이지 맨 아래로(처음 열 때는 바로, 그 뒤엔 부드럽게)
   useEffect(() => {
     // 탭 전환 때 App이 맨 위로 올리므로 한 프레임 뒤에 내린다
-    const smooth = !first.current;
+    const smooth = !first.current && busy && liveT == null; // 내가 보낼 때만 부드럽게. 답이 써질 때·끝날 때는 바로 붙인다
     first.current = false;
+    if (!stick.current) return;
     const id = requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
     return () => cancelAnimationFrame(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msgs.length, busy]);
   // 키보드 모드에선 대화 칸 안에서 맨 아래로
-  useEffect(() => { const el = body.current; if (open && el) el.scrollTop = el.scrollHeight; }, [open, msgs.length, busy, kb?.height]);
+  useEffect(() => { const el = body.current; if (open && el && stick.current) el.scrollTop = el.scrollHeight; }, [open, msgs.length, busy, kb?.height]);
 
   // 위쪽 머리줄이 스크롤로 사라지면, 화면 맨 위에 같은 버튼(나가기·새 대화)을 띄운다 → 긴 대화에서도 바로 나갈 수 있게
   const topRef = useRef<HTMLDivElement>(null);
@@ -108,6 +140,7 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
   const send = (text: string) => {
     if (!text.trim() || busy) return;
     setQ('');
+    stick.current = true; at.current = -1;
     sendChat(text, facts, (m) => toast(m, 3500));
   };
 
@@ -123,9 +156,10 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={`bubble ${m.role === 'user' ? 'me' : 'ai'}`}>{m.text}</div>
+          m.t === liveT && m.role === 'model' ? <LiveBubble key={i} onGrow={follow} /> : <div key={i} className={`bubble ${m.role === 'user' ? 'me' : 'ai'}`}>{m.text}</div>
         ))}
-        {busy && <div className="bubble typing"><span /><span /><span /></div>}
+        {liveT != null && !msgs.some((m) => m.t === liveT && m.role === 'model') && <LiveBubble key={msgs.length} onGrow={follow} />}
+        {busy && liveT == null && <div className="bubble typing"><span /><span /><span /></div>}
       </div>
       {picking && (
         <Sheet title="코치 성격" onClose={() => setPicking(false)}>
@@ -160,6 +194,15 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
       </div>
     </div>
   );
+}
+
+/** 써지고 있는 답. 이 칸만 자주 다시 그린다 */
+function LiveBubble({ onGrow }: { onGrow: () => void }) {
+  const text = useLiveText();
+  const grow = useRef(onGrow);
+  useLayoutEffect(() => { grow.current = onGrow; });
+  useLayoutEffect(() => { grow.current(); }, [text]);
+  return <div className="bubble ai live">{text}</div>;
 }
 
 /** 로고 마크(계단 N)만 — 틀 없이. 글자색(var(--text))을 따라 밝은 화면에선 남색, 어두운 화면에선 흰색. 왼쪽이 연하고 오른쪽으로 진해진다 */

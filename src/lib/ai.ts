@@ -16,7 +16,7 @@ export async function saveAiConfig(c: AiConfig | null) {
 
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 export type Turn = { role: 'user' | 'model'; parts: Part[] };
-type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean };
+type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean; /** 답이 오는 대로 지금까지의 글 전체를 받는다 */ onText?: (soFar: string) => void };
 
 /** Gemini 호출 (중계 서버 경유). json이면 JSON 응답을 파싱해서 돌려준다 */
 export async function askGemini(parts: Part[], opts: Opts = {}): Promise<string> {
@@ -46,6 +46,7 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
         contents,
         thinking: opts.thinking,
         search: opts.search || undefined,
+        stream: opts.onText ? true : undefined,
         systemInstruction: system ? { parts: [{ text: system }] } : undefined,
         generationConfig: {
           temperature: opts.temperature ?? 0.4,
@@ -56,6 +57,10 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   } catch {
     clearTimeout(timer);
     throw new Error(ctrl.signal.aborted ? 'AI 답이 너무 오래 걸려서 멈췄어요. 다시 해 주세요' : 'AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
+  }
+  // 서버가 조금씩 보내 주면 오는 대로 읽는다(예전 서버는 한 번에 보내므로 아래로 간다)
+  if (opts.onText && r.ok && r.body && r.headers.get('Content-Type')?.includes('text/event-stream')) {
+    try { return await readStream(r.body, opts.onText); } finally { clearTimeout(timer); }
   }
   const data = await r.json().catch(() => ({}));
   clearTimeout(timer);
@@ -73,6 +78,33 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
   const chunks: { web?: { title?: string } }[] = data?.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
   const sites = [...new Set(chunks.map((c) => c.web?.title).filter((t): t is string => !!t))].slice(0, 3);
   return sites.length ? `${text.trim()}\n\n참고: ${sites.join(' · ')}` : text;
+}
+
+/** Gemini가 조금씩 보내는 답(SSE)을 모은다. 도중에 끊기면 받은 데까지 쓰고 끊겼다고 적는다 */
+export async function readStream(body: ReadableStream<Uint8Array>, onText: (soFar: string) => void): Promise<string> {
+  const reader = body.getReader(), dec = new TextDecoder();
+  let buf = '', text = '', ended = false;
+  const line = (l: string) => {
+    if (!l.startsWith('data:')) return;
+    let j;
+    try { j = JSON.parse(l.slice(5)); } catch { return; }
+    const c = j?.candidates?.[0];
+    const add = (c?.content?.parts ?? []).map((p: { text?: string; thought?: boolean }) => (p.thought ? '' : p.text ?? '')).join('');
+    if (c?.finishReason) ended = true;
+    if (add) { text += add; onText(text); }
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      buf += done ? dec.decode() : dec.decode(value, { stream: true });
+      const lines = buf.split(/\r?\n/);
+      buf = done ? '' : lines.pop()!;
+      lines.forEach(line);
+      if (done) break;
+    }
+  } catch { ended = false; }
+  if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');
+  return ended ? text : `${text}\n\n(답이 중간에 끊겼어요. 다시 물어봐 주세요)`;
 }
 
 /** 사진을 긴 변 maxPx로 줄여 JPEG base64로 (전송량·요금 절약) */

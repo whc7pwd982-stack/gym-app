@@ -53,16 +53,19 @@ export default {
     const tools = [{ google_search: {} }];
     const searchFirst = body.search ? SEARCH_MODELS.filter((m) => !gone.has(m) && !(cool.get(m) > now)).map((m) => [m, true]) : [];
     const plan = [...searchFirst, ...order.map((m) => [m, false])];
+    // stream: 답을 다 기다리지 않고 Gemini가 쓰는 대로 앱에 흘려보낸다(코치 대화)
+    const stream = !!body.stream;
     const call = async (m, gc, timeout, useTools) => {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), timeout);
       try {
-        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_KEY },
           body: JSON.stringify({ contents: body.contents, generationConfig: gc, systemInstruction: body.systemInstruction, tools: useTools ?? undefined }),
           signal: ctrl.signal,
         });
+        if (stream && r.status === 200) return { status: 200, text: '', body: r.body };
         return { status: r.status, text: await r.text() };
       } catch {
         return { status: 504, text: 'timeout' };
@@ -100,6 +103,7 @@ export default {
       else if (res.status === 503 || res.status === 504) cool.set(m, Date.now() + 2 * 60 * 1000);
       // 지역 제한(홍콩 등에서 실행됐을 때)은 알아볼 수 있는 한국어로
       if (res.status === 400 && /location is not supported/i.test(res.text)) return json({ error: 'Gemini가 지금 서버 위치에서 막혔어요. 잠시 후 다시 해 주세요' }, 400);
+      if (res.body) return new Response(res.body, { headers: { ...cors, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Model': m } });
       if (res.status === 200 || !RETRY.has(res.status)) return new Response(res.text, { status: res.status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'X-Model': m } });
       last = res;
     }
