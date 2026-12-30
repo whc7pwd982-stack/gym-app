@@ -316,7 +316,7 @@ function RoutineEditor({ initial, onBack, onLog }: { initial: Routine; onBack: (
         <AnalysisView a={single} single map={map} onAdd={(eid) => addIds([eid])} />
       )}
 
-      {finding && <ExerciseFinder inRoutine={routine.items.map((x) => map.get(x.exerciseId)?.name ?? '').filter(Boolean)} onAdd={addFound} onUndo={undoFound} onClose={() => setFinding(false)} />}
+      {finding && <ExerciseFinder where="루틴" inRoutine={routine.items.map((x) => map.get(x.exerciseId)?.name ?? '').filter(Boolean)} onAdd={addFound} onUndo={undoFound} onClose={() => setFinding(false)} />}
       {picking && <ExercisePicker onClose={() => setPicking(false)} onFind={() => { setPicking(false); setFinding(true); }} onDone={(ids) => { addIds(ids); setPicking(false); }} />}
       {info && map.get(info) && <ExerciseInfo e={map.get(info)!} onClose={() => setInfo(null)} />}
     </>

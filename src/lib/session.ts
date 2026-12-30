@@ -32,9 +32,9 @@ export function draftLog(day: number, r: Routine | null): Session {
   return { routineId: r?.id ?? null, routineName: r?.name ?? '자유 운동', startedAt: t, endedAt: t, entries };
 }
 
-export function entryFor(e: Exercise): SessionEntry {
+export function entryFor(e: Exercise, sets = 3): SessionEntry {
   const it = makeItem(e);
-  return { uid: uid(), exerciseId: e.id, repMin: it.repMin, repMax: it.repMax, restSec: defaultRest(e), sets: Array.from({ length: it.sets === 1 ? 1 : 3 }, emptySet) };
+  return { uid: uid(), exerciseId: e.id, repMin: it.repMin, repMax: it.repMax, restSec: defaultRest(e), sets: Array.from({ length: it.sets === 1 ? 1 : sets }, emptySet) };
 }
 
 /** 입력된 값이 있으면 완료한 세트로 본다 */

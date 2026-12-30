@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, ChevronDown, ChevronUp, Copy, Layers, Plus, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Layers, MessageCircleQuestion, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, patchSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
@@ -15,6 +15,7 @@ import { nextDrop } from '../lib/drops';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
 import type { Exercise, Session, SessionEntry, SetLog, DropSet } from '../types';
+import { ExerciseFinder } from './ExerciseFinder';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, StretchBadge, toast } from './ui';
 
@@ -29,9 +30,18 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
   const map = useExerciseMap();
   const settings = useSettings();
   const [picking, setPicking] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [info, setInfo] = useState<Exercise | null>(null);
 
   const update = (next: Session) => { setS(next); setDirty(true); };
+
+  // 종목 찾기 대화에서 넣고 빼기. 대화는 화면보다 오래 이어지므로 그 순간의 최신 기록에 적용한다
+  const addFound = (e: Exercise, sets: number) => {
+    const en = entryFor(e, sets);
+    setS((cur) => ({ ...cur, entries: [...cur.entries, en] })); setDirty(true);
+    return en.uid;
+  };
+  const undoFound = (id: string) => { setS((cur) => ({ ...cur, entries: cleanGroups(cur.entries.filter((x) => x.uid !== id)) })); setDirty(true); };
 
   // 루틴에서 슈퍼세트로 묶기 전에 저장한 기록이면, 열 때 루틴의 묶음을 가져온다 (값은 그대로, 묶음 표시만)
   useEffect(() => {
@@ -142,7 +152,9 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
         );
       })}
       <button className="btn soft block lg" onClick={() => setPicking(true)}><Plus size={20} />종목 추가</button>
-      {picking && <ExercisePicker onClose={() => setPicking(false)} onDone={(ids) => { update({ ...s, entries: [...s.entries, ...ids.map((i) => map.get(i)).filter(Boolean).map((e) => entryFor(e!))] }); setPicking(false); }} />}
+      <button className="link center-link" onClick={() => setFinding(true)}><MessageCircleQuestion size={16} />이름을 모르겠어요</button>
+      {finding && <ExerciseFinder where="기록" inRoutine={s.entries.map((x) => map.get(x.exerciseId)?.name ?? '').filter(Boolean)} onAdd={addFound} onUndo={undoFound} onClose={() => setFinding(false)} />}
+      {picking && <ExercisePicker onClose={() => setPicking(false)} onFind={() => { setPicking(false); setFinding(true); }} onDone={(ids) => { update({ ...s, entries: [...s.entries, ...ids.map((i) => map.get(i)).filter(Boolean).map((e) => entryFor(e!))] }); setPicking(false); }} />}
       {info && <ExerciseInfo e={info} onClose={() => setInfo(null)} />}
       {choice && (
         <Sheet title="루틴에도 반영할까요?" onClose={() => setChoice(null)}>

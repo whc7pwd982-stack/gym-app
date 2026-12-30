@@ -15,9 +15,10 @@ const EXAMPLES = ['앉아서 위에 있는 봉을 가슴으로 당기는 거', '
 type VoiceState = 'off' | 'starting' | 'listening' | 'thinking' | 'speaking';
 const VOICE_TEXT: Record<VoiceState, string> = { off: '', starting: '마이크 켜는 중…', listening: '듣고 있어요', thinking: '찾는 중…', speaking: '말하는 중' };
 
-/** 이름을 모르는 종목을 채팅·음성으로 찾아 루틴에 넣는다. onAdd는 넣은 항목의 uid를 돌려준다 */
-export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }: {
-  inRoutine: string[]; onAdd: (e: Exercise, sets: number) => string; onUndo: (uid: string) => void; onClose: () => void; first?: string;
+/** 이름을 모르는 종목을 채팅·음성으로 찾아 루틴이나 운동 기록에 넣는다. onAdd는 넣은 항목의 uid를 돌려준다 */
+export function ExerciseFinder({ where, inRoutine, onAdd, onUndo, onClose, first = '' }: {
+  /** 넣을 곳. 기록은 횟수를 직접 적으므로 세트 수만 정한다 */
+  where: '루틴' | '기록'; inRoutine: string[]; onAdd: (e: Exercise, sets: number) => string; onUndo: (uid: string) => void; onClose: () => void; first?: string;
 }) {
   const all = useExercises(), map = useExerciseMap(), { goal } = useSettings();
   const [msgs, setMsgs] = useState<FindMsg[]>([]);
@@ -28,6 +29,8 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
   // 음성 대화는 화면이 다시 그려지는 것과 따로 계속 돌므로, 최신 값을 여기서 읽는다
   const now = useRef({ msgs, all, map, inRoutine, onAdd });
   useLayoutEffect(() => { now.current = { ...now.current, all, map, inRoutine, onAdd }; });
+  const base = where === '루틴' ? 4 : 3;
+  const plan = (e: Exercise, sets: number) => { const it = makeItem(e, sets, goal); return where === '루틴' ? itemText(it) : `${it.sets}세트`; };
   const seq = useRef(0), turn = useRef(0), alive = useRef(true), working = useRef(false), req = useRef<AbortController | null>(null);
   /** 기다리던 AI 답을 버린다(음성을 끄거나 손으로 다른 걸 눌렀을 때 뒤늦게 넣지 않게) */
   const cancelTurn = () => { turn.current++; req.current?.abort(); working.current = false; if (alive.current) setBusy(false); };
@@ -50,8 +53,8 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
     cut(say({ role: 'model', text: `${map.get(m.proposal.exId)?.name ?? '종목'} 다시 뺐어요.` }).text); };
   const propose = (e: Exercise, sets: number, lead: string) => {
     dropPending();
-    const again = now.current.inRoutine.includes(e.name) ? ' 이미 루틴에 있는 종목이에요.' : '';
-    const ask = `${e.name}, ${itemText(makeItem(e, sets, goal))}로 넣을까요?`;
+    const again = now.current.inRoutine.includes(e.name) ? ` 이미 ${where}에 있는 종목이에요.` : '';
+    const ask = `${e.name}, ${plan(e, sets)}로 넣을까요?`;
     return say({ role: 'model', text: `${lead}${again} ${ask}`.trim(), proposal: { exId: e.id, sets, state: 'open' } }).text;
   };
 
@@ -83,7 +86,7 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
       // 넣자는 뜻 같은데 말이 분명하지 않으면("응 근데 3세트로") 물어보던 종목을 다시 확인한다. 세트 수도 이어 간다
       const open = pending()?.proposal, exId = r.propose ?? (r.intent === 'yes' && !r.options.length ? open?.exId : null);
       const e = exId ? m.get(exId) : null;
-      if (e) return propose(e, r.sets ?? (open?.exId === e.id ? open.sets : 4), r.propose ? r.say : '');
+      if (e) return propose(e, r.sets ?? (open?.exId === e.id ? open.sets : base), r.propose ? r.say : '');
       dropPending();
       return say({ role: 'model', text: r.say, options: r.options.length ? r.options : undefined, sets: r.sets ?? undefined, missing: r.missing ?? undefined }).text;
     } catch (e) {
@@ -176,14 +179,14 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
           </div>
           <button className="icon-btn sm" onClick={() => setInfo(e)} aria-label={`${e.name} 상세`}><Info size={18} /></button>
         </div>
-        <div className="find-plan">{itemText(makeItem(e, p.sets, goal))}</div>
+        <div className="find-plan">{plan(e, p.sets)}</div>
         {p.state === 'open' && (
           <div className="row" style={{ gap: 8 }}>
             <button className="btn primary grow" onClick={() => cut(confirm(m.id))}><Plus size={17} />이대로 넣기</button>
             <button className="btn" disabled={busy} onClick={() => { dropPending(); if (voice === 'off') send('이거 아니에요'); else { say({ role: 'user', text: '이거 아니에요' }); cut(say({ role: 'model', text: '그럼 어떤 점이 다른지 말해 주세요.' }).text); } }}>아니에요</button>
           </div>
         )}
-        {p.state === 'added' && <div className="row-between small"><span className="row" style={{ gap: 5, fontWeight: 700 }}><Check size={16} />루틴에 넣었어요</span><button className="link" onClick={() => undo(m)}><Undo2 size={15} />되돌리기</button></div>}
+        {p.state === 'added' && <div className="row-between small"><span className="row" style={{ gap: 5, fontWeight: 700 }}><Check size={16} />{where}에 넣었어요</span><button className="link" onClick={() => undo(m)}><Undo2 size={15} />되돌리기</button></div>}
         {p.state === 'undone' && <div className="small muted">다시 뺐어요</div>}
       </div>
     );
@@ -218,7 +221,7 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
               <div className="list find-options">
                 {m.options.map((id) => map.get(id)).filter((e): e is Exercise => !!e).map((e) => (
                   <div key={e.id} className="list-item">
-                    <button className="grow" style={{ textAlign: 'left' }} disabled={busy} onClick={() => { say({ role: 'user', text: e.name }); cut(propose(e, m.sets ?? 4, '')); }}>
+                    <button className="grow" style={{ textAlign: 'left' }} disabled={busy} onClick={() => { say({ role: 'user', text: e.name }); cut(propose(e, m.sets ?? base, '')); }}>
                       <div className="list-title">{e.name}</div>
                       <div className="list-sub row wrap" style={{ gap: 6 }}><span>{e.equipment}</span><MuscleChips e={e} compact /></div>
                     </button>
@@ -227,7 +230,7 @@ export function ExerciseFinder({ inRoutine, onAdd, onUndo, onClose, first = '' }
                 ))}
               </div>
             )}
-            {m.missing && <button className="btn soft" disabled={busy} onClick={() => { stopVoice(); setMaking({ name: m.missing!, sets: m.sets ?? 4 }); }}><Plus size={17} />‘{m.missing}’ 내 종목으로 만들기</button>}
+            {m.missing && <button className="btn soft" disabled={busy} onClick={() => { stopVoice(); setMaking({ name: m.missing!, sets: m.sets ?? base }); }}><Plus size={17} />‘{m.missing}’ 내 종목으로 만들기</button>}
             {m.proposal && card(m)}
           </div>
         ))}
