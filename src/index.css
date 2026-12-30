@@ -68,7 +68,8 @@ svg { flex-shrink: 0; }
 .num, .tnum { font-variant-numeric: tabular-nums; }
 
 .app { max-width: 600px; margin: 0 auto; }
-main { padding: calc(env(safe-area-inset-top) + 22px) 16px calc(96px + env(safe-area-inset-bottom)); }
+/* iOS 26은 상태바 아래 약 37px까지 자동으로 흐리게 한다(캡처로 잰 값). 첫 줄이 그 밑에서 시작하게 */
+main { padding: calc(env(safe-area-inset-top) + 38px) 16px calc(96px + env(safe-area-inset-bottom)); }
 
 /* ───────── 타이포그래피 ───────── */
 .large-title { font-size: 30px; font-weight: 800; letter-spacing: -0.035em; margin: 10px 0 2px; line-height: 1.15; }
@@ -89,6 +90,7 @@ p { margin: 0; }
 /* ───────── 레이아웃 ───────── */
 .top-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .top-bar-actions { display: flex; gap: 6px; }
+.top-bar .small.muted { color: var(--text-2); font-weight: 600; }
 .row { display: flex; align-items: center; gap: 10px; }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .stack { display: flex; flex-direction: column; gap: 10px; }
