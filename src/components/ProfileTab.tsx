@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { db, exportAll, importAll, patchSettings, saveBodyweight, useBodyweight, useSettings } from '../db';
 import { checkUpdate } from '../lib/appUpdate';
 import { useJobs } from '../lib/jobs';
+import { clearDrafts } from '../lib/logDraft';
 import { dateKey } from '../lib/session';
 import { ageOf } from '../lib/nutrition';
 import type { Exercise, Goal, Level, Settings, Sex } from '../types';
@@ -11,7 +12,7 @@ import { AiSettings } from './AiSettings';
 import { ExerciseInfo, ExerciseList } from './ExercisePicker';
 import { useInbody } from '../lib/inbody';
 import { InBodySheet, inbodySummary } from './InBodySheet';
-import { Sheet, toast } from './ui';
+import { Sheet, dropUndo, toast } from './ui';
 
 function Opt<T extends string>({ value, options, onChange }: { value: T | null; options: [T, string, string?][]; onChange: (v: T) => void }) {
   return (
@@ -114,6 +115,7 @@ export function ProfileTab() {
     try {
       const data = JSON.parse(await f.text());
       if (!confirm('지금 기기의 기록을 백업 파일 내용으로 바꿀까요?')) return;
+      dropUndo(); // 바꾸기 전 기록의 '되돌리기'가 새 기록을 지우지 않게
       await importAll(data);
       toast('불러오기 완료');
     } catch (e) { alert('불러오기 실패: ' + (e as Error).message); }
@@ -168,7 +170,7 @@ export function ProfileTab() {
       <div className="list">
         <Row label="백업 내보내기" onClick={doExport} />
         <Row label="백업 불러오기" onClick={() => fileRef.current?.click()} />
-        <Row label="모든 데이터 삭제" danger onClick={async () => { if (confirm('모든 루틴과 기록을 지울까요? 되돌릴 수 없어요.') && confirm('정말 지울까요? 백업을 먼저 하는 걸 추천해요.')) { await db.delete(); location.reload(); } }} />
+        <Row label="모든 데이터 삭제" danger onClick={async () => { if (confirm('모든 루틴과 기록을 지울까요? 되돌릴 수 없어요.') && confirm('정말 지울까요? 백업을 먼저 하는 걸 추천해요.')) { clearDrafts(); await db.delete(); location.reload(); } }} />
       </div>
       <p className="tiny muted center" style={{ margin: '4px 0 12px' }}>기록은 이 기기에만 저장돼요. 가끔 백업해 두세요.</p>
       <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void doImport(f); }} />

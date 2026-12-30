@@ -581,3 +581,8 @@ body.on-coach .jobs-pill.only-coach { display: none; }
 .toast.above { bottom: calc(146px + env(safe-area-inset-bottom)); }
 .toast-act { margin-left: 12px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
 .meal-add .btn { padding: 0 6px; font-size: 14.5px; }
+/* 남은 칼로리로 고르기 · 저장 안 한 기록 */
+.fit-row { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 0 14px 0 16px; border-radius: 14px; background: var(--surface); text-align: left; font-size: 14.5px; font-weight: 600; }
+.fit-row:active { background: var(--surface-2); }
+.draft-row { display: flex; align-items: center; margin-bottom: 12px; padding-right: 6px; }
+.draft-row .list-item { flex: 1; min-width: 0; }

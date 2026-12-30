@@ -14,6 +14,9 @@ export async function saveAiConfig(c: AiConfig | null) {
   else await db.kv.put({ key: AI_KEY, value: { url: c.url.trim().replace(/\/+$/, ''), pass: c.pass } });
 }
 
+/** 연결이 도중에 끊긴 것(서버가 답한 오류나 잘못된 답과 구분). 앱을 나갔다 온 경우에만 자동으로 다시 한다 */
+export class CutError extends Error {}
+
 export type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 export type Turn = { role: 'user' | 'model'; parts: Part[] };
 type Opts = { system?: string; schema?: object; temperature?: number; thinking?: 'minimal' | 'low' | 'medium'; search?: boolean; /** 답이 오는 대로 지금까지의 글 전체를 받는다 */ onText?: (soFar: string) => void; /** 필요 없어진 요청을 끊을 때 */ signal?: AbortSignal };
@@ -57,14 +60,16 @@ export async function askGeminiChat(contents: Turn[], opts: Opts = {}): Promise<
     });
   } catch {
     clearTimeout(timer);
-    throw new Error(ctrl.signal.aborted ? 'AI 답이 너무 오래 걸려서 멈췄어요. 다시 해 주세요' : 'AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
+    throw new CutError(ctrl.signal.aborted ? 'AI 답이 너무 오래 걸려서 멈췄어요. 다시 해 주세요' : 'AI 서버에 연결하지 못했어요. 인터넷 연결이나 서버 주소를 확인해 주세요');
   }
   // 서버가 조금씩 보내 주면 오는 대로 읽는다(예전 서버는 한 번에 보내므로 아래로 간다)
   if (opts.onText && r.ok && r.body && r.headers.get('Content-Type')?.includes('text/event-stream')) {
     try { return await readStream(r.body, opts.onText); } finally { clearTimeout(timer); }
   }
-  const data = await r.json().catch(() => ({}));
+  let cut = false;
+  const data = await r.json().catch((e) => { cut = !(e instanceof SyntaxError); return {}; });
   clearTimeout(timer);
+  if (cut && r.ok) throw new CutError('AI 답을 받다가 연결이 끊겼어요. 다시 해 주세요');
   if (!r.ok) throw new Error(data?.error?.message ?? data?.error ?? `AI 서버 오류 (${r.status})`);
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
   if (!text) throw new Error('AI가 답을 주지 않았어요. 잠시 후 다시 해 주세요');

@@ -79,7 +79,10 @@ interface ToastMsg { text: string; ms: number; action?: { label: string; run: ()
 let toastSetter: ((t: ToastMsg | null, act?: boolean) => void) | null = null;
 export function toast(text: string, ms = 1800, action?: ToastMsg['action']) { toastSetter?.({ text, ms, action }, !!action); }
 /** 되돌리기 알림을 치운다(그 기록을 고치기 시작했을 때) */
-export const dropUndo = () => toastSetter?.(null, true);
+export const dropUndo = () => { undoGen++; toastSetter?.(null, true); };
+let undoGen = 0;
+/** 되돌리기를 치운 횟수. 기록하는 사이에 치워졌으면 그 되돌리기는 띄우지 않는다 */
+export const undoTurn = () => undoGen;
 export function ToastHost() {
   // 되돌리기가 있는 알림은 자리를 따로 둔다: AI 분석 완료 같은 알림이 와도 밀려나지 않게
   const [msg, setMsg] = useState<ToastMsg | null>(null);

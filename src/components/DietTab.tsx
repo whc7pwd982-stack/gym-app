@@ -55,7 +55,7 @@ export function DietTab({ goProfile, goCoach, initialDay }: { /** 기록 탭에�
   const missing = [!p.measured && !s.sex && '성별', !p.measured && !s.birthYear && '출생연도', !p.measured && !s.heightCm && '키', !p.bw && '체중'].filter(Boolean) as string[];
   const isCustom = FIELDS.some(([k]) => p.custom[k] != null);
   const setCustom = (patch: DietTargets) => patchSettings((o) => ({ dietTargets: { ...(o.dietTargets ?? {}), ...patch } }));
-  const setPhase = (phase: Phase) => patchSettings({ phase, dietTargets: {} });
+  const setPhase = (phase: Phase) => patchSettings({ phase, dietTargets: {}, calAdjustedAt: undefined });
 
   const recommend = () => {
     if (busy) return;
@@ -124,7 +124,7 @@ export function DietTab({ goProfile, goCoach, initialDay }: { /** 기록 탭에�
       {/* ── 하루 목표 ── */}
       <div className="section-label row-between" style={{ display: 'flex' }}>
         <span>하루 목표 {isCustom ? '· 직접 정함' : '· 추천값'}</span>
-        {isCustom && <button className="ss-undo row" style={{ gap: 4 }} onClick={() => patchSettings({ dietTargets: {} })}><RotateCcw size={13} />추천값으로</button>}
+        {isCustom && <button className="ss-undo row" style={{ gap: 4 }} onClick={() => patchSettings({ dietTargets: {}, calAdjustedAt: undefined })}><RotateCcw size={13} />추천값으로</button>}
       </div>
       <section className="card">
         {missing.length > 0 && (
@@ -167,7 +167,7 @@ export function DietTab({ goProfile, goCoach, initialDay }: { /** 기록 탭에�
         {p.hint && (
           <div className="diet-hint">
             <span className="grow">{p.hint.text}</span>
-            {p.hint.kcal !== 0 && p.target.kcal != null && <button className="btn soft sm" onClick={() => { setCustom({ kcal: p.target.kcal! + p.hint!.kcal }); toast('하루 목표 칼로리를 바꿨어요'); }}>적용</button>}
+            {p.hint.kcal !== 0 && p.target.kcal != null && <button className="btn soft sm" onClick={() => { const kcal = p.target.kcal! + p.hint!.kcal; patchSettings((o) => ({ dietTargets: { ...(o.dietTargets ?? {}), kcal }, calAdjustedAt: dateKey(Date.now()) })); toast('하루 목표 칼로리를 바꿨어요'); }}>적용</button>}
           </div>
         )}
         <p className="tiny muted mt">{p.measured ? '기초대사량은 인바디 값' : '기초대사량 Mifflin-St Jeor (프로필에 인바디를 넣으면 그 값을 써요)'} · 활동 배수는 한국·일본 실측 연구 범위 안에서 정한 값 (Han 2023, 일본 섭취기준 2020)이라 사람마다 다를 수 있어요 · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>

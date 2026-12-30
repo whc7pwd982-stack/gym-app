@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, CornerDownRight, Flame, Layers, MessageCircleQuestion, MoreHorizontal, Plus, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { db, patchSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
@@ -11,6 +11,7 @@ import { newRecords, type LiftRecord } from '../lib/records';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
 import { cardioExtras, cardioKind, cardioText } from '../lib/cardio';
 import { CardioCell, CardioHead } from './CardioCells';
+import { dropDraft, putDraft, type LogDraft, type Row } from '../lib/logDraft';
 import { dropText, filledDrops, nextDrop, setText } from '../lib/drops';
 import { bestBefore, e1rmOf } from '../lib/strength';
 import { fmtU, fmtW, fromU, LB, numU, unitFor } from '../lib/units';
@@ -19,18 +20,16 @@ import { ExerciseFinder } from './ExerciseFinder';
 import { ExerciseInfo, ExercisePicker } from './ExercisePicker';
 import { Empty, fmtDate, NumCell, Sheet, toast } from './ui';
 
-/** 세트 줄마다 붙는 화면용 표시(DB에는 안 들어감). k = 줄 고유 이름(가운데를 지워도 안 섞이게), ed = 손으로 적은 줄 */
-interface Row { k: string; ed: boolean }
 const newRow = (ed = false): Row => ({ k: uid(), ed });
 
 /**
  * 하루 기록 편집. 변경은 화면 안에서만 들고 있다가 [저장]을 눌러야 DB에 쓴다.
  * initial.id가 없으면 새 기록(저장 전에는 DB에 없음).
  */
-export function LogEditor({ initial, onClose, onRecords }: { initial: Session; onClose: () => void; onRecords?: (r: LiftRecord[], note: string) => void }) {
+export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Session; /** 저장 못 하고 앱이 꺼진 기록을 이어 쓸 때 */ draft?: LogDraft | null; onClose: () => void; onRecords?: (r: LiftRecord[], note: string) => void }) {
   const all = useLiveQuery(() => db.sessions.toArray(), [], []);
-  const [s, setS] = useState<Session>(initial);
-  const [dirty, setDirty] = useState(initial.id == null);
+  const [s, setS] = useState<Session>(draft?.s ?? initial);
+  const [dirty, setDirty] = useState(initial.id == null || !!draft);
   const map = useExerciseMap();
   const settings = useSettings();
   const [picking, setPicking] = useState(false);
@@ -39,8 +38,16 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
 
   const update = (next: Session) => { setS(next); setDirty(true); };
   // 줄 표시와 '손댄 종목'은 카드 밖에서 들고 있는다(슈퍼세트로 묶으면 카드가 새로 그려져서). 저장해 둔 기록은 이미 적은 것으로 본다
-  const [rows, setRows] = useState<Record<string, Row[]>>(() => Object.fromEntries(initial.entries.map((e) => [e.uid, e.sets.map(() => newRow(initial.id != null))])));
-  const [edited, setEdited] = useState<ReadonlySet<string>>(new Set());
+  const [rows, setRows] = useState<Record<string, Row[]>>(() => draft?.rows ?? Object.fromEntries(initial.entries.map((e) => [e.uid, e.sets.map(() => newRow(initial.id != null))])));
+  const [edited, setEdited] = useState<ReadonlySet<string>>(() => new Set(draft?.edited));
+  // 바꿀 때마다 기기에 적어 둔다(열기만 하고 안 바꿨으면 안 적음). 저장하거나 버리면 지운다
+  const [draftKey] = useState(() => draft?.key ?? (initial.id != null ? `id${initial.id}` : uid()));
+  const start = useRef(s);
+  useLayoutEffect(() => {
+    if (dirty && s !== start.current) putDraft({ key: draftKey, at: Date.now(), s, rows, edited: [...edited] });
+  }, [s, rows, edited, dirty, draftKey]);
+  const latest = useRef(s); // 저장하는 사이에 더 고쳤는지 보려고
+  useLayoutEffect(() => { latest.current = s; }, [s]);
   const rowsOf = (e: SessionEntry) => rows[e.uid] ?? e.sets.map((_, i) => ({ k: `${e.uid}-${i}`, ed: false }));
 
   // 종목 찾기 대화에서 넣고 빼기. 대화는 화면보다 오래 이어지므로 그 순간의 최신 기록에 적용한다
@@ -53,13 +60,13 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
 
   // 루틴에서 슈퍼세트로 묶기 전에 저장한 기록이면, 열 때 루틴의 묶음을 가져온다 (값은 그대로, 묶음 표시만)
   useEffect(() => {
-    if (initial.routineId == null || initial.entries.some((e) => e.group)) return;
+    if (draft || initial.routineId == null || initial.entries.some((e) => e.group)) return;
     db.routines.get(initial.routineId).then((r) => {
       const byEx = new Map((r?.items ?? []).filter((it) => it.group).map((it) => [it.exerciseId, it.group!]));
       if (!byEx.size) return;
       setS((cur) => (cur.entries.some((e) => e.group) ? cur : { ...cur, entries: cleanGroups(cur.entries.map((e) => (byEx.has(e.exerciseId) ? { ...e, group: byEx.get(e.exerciseId) } : e))) }));
     });
-  }, [initial]);
+  }, [initial, draft]);
 
   // 슈퍼세트 묶기: 고르는 중이면 고른 종목 uid 모음
   const [ssPick, setSsPick] = useState<Set<string> | null>(null);
@@ -76,42 +83,58 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
   };
   const st = sessionStats(s, map, settings.smithBarKg);
 
+  const saving = useRef(false); // 저장을 연달아 눌러도 한 번만. 저장 중엔 닫기·버리기도 잠깐 막는다
   const remove = async () => {
-    if (s.id == null) { if (confirm('이 기록을 저장하지 않고 버릴까요?')) onClose(); return; }
+    if (saving.current) return;
+    if (s.id == null) { if (confirm('이 기록을 저장하지 않고 버릴까요?')) { dropDraft(draftKey); onClose(); } return; }
     if (!confirm('이 날의 기록을 삭제할까요? 되돌릴 수 없어요.')) return;
     await db.sessions.delete(s.id);
+    dropDraft(draftKey);
     onClose();
   };
   const [choice, setChoice] = useState<{ changed: number; added: number } | null>(null);
   const [addNew, setAddNew] = useState(true);
-  const saving = useRef(false); // 저장을 연달아 눌러도 한 번만
   const commit = async (toRoutine: boolean) => {
     if (saving.current) return;
     saving.current = true;
-    try { await write(toRoutine); } finally { saving.current = false; }
+    try { await write(toRoutine); } catch { alert('저장하지 못했어요. 적은 내용은 그대로 있으니 다시 눌러 주세요.'); } finally { saving.current = false; }
   };
   const write = async (toRoutine: boolean) => {
     // 신기록은 지금까지의 모든 기록과 비교 (지난 날짜를 나중에 적어도 정말 최고일 때만)
     const recs = newRecords(s, initial.id != null ? initial : null, await db.sessions.toArray(), map, (e) => unitFor(e, settings));
-    const id = await db.sessions.put(s);
-    if (toRoutine) await writeBackWith({ ...s, id }, { addNew });
+    // 기록과 루틴은 같이 저장되거나 같이 안 된다(반만 저장된 뒤 다시 눌러 두 개가 되지 않게). 초안은 다 끝나야 지운다
+    const id = await db.transaction('rw', db.sessions, db.routines, async () => {
+      const n = await db.sessions.put(s);
+      if (toRoutine) await writeBackWith({ ...s, id: n }, { addNew });
+      return n;
+    });
+    if (latest.current !== s) { // 저장하는 사이에 더 고쳤으면 닫지 않고 남겨 둔다
+      setChoice(null); setS((cur) => ({ ...cur, id }));
+      toast('저장하는 사이 바뀐 내용이 있어요. 한 번 더 저장해 주세요', 3500);
+      return;
+    }
+    dropDraft(draftKey);
     const note = toRoutine ? `저장했어요 · ‘${s.routineName}’ 루틴에도 반영` : '저장했어요';
     onClose();
     // 신기록 창이 뜨면 저장 안내도 그 안에 적는다 (알림이 목록을 가리지 않게)
     if (recs.length && onRecords) onRecords(recs, note); else toast(note);
   };
   const save = async () => {
+    if (saving.current) return;
     if (st.sets === 0 && s.entries.every((e) => e.sets.every((x) => !x.done || !isFilled(x)))) {
       alert('입력한 세트가 없어요. 무게·횟수나 시간을 적고 저장해 주세요.');
       return;
     }
     // 루틴으로 만든 기록인데 루틴 값과 다르게 했으면, 루틴에도 반영할지 묻는다
-    const diff = await diffWithRoutine(s);
+    saving.current = true;
+    const diff = await diffWithRoutine(s).catch(() => null).finally(() => { saving.current = false; });
     if (diff && (diff.changed > 0 || diff.added > 0)) { setChoice({ changed: diff.changed, added: diff.added }); return; }
     await commit(false);
   };
   const close = () => {
+    if (saving.current) return;
     if (dirty && !confirm('저장하지 않은 변경이 있어요. 저장하지 않고 닫을까요?')) return;
+    if (dirty) dropDraft(draftKey);
     onClose();
   };
 

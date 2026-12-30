@@ -1,5 +1,7 @@
 import { BarChart3, CalendarCheck, Dumbbell, Loader2, UserRound, Utensils } from 'lucide-react';
 import { useJobs } from './lib/jobs';
+import { todayDraft } from './lib/logDraft';
+import { resumeMeals } from './lib/pendingMeals';
 import { useCallback, useEffect, useState } from 'react';
 import { AnalysisTab, type View } from './components/AnalysisTab';
 import { DietTab } from './components/DietTab';
@@ -18,6 +20,7 @@ const TABS: [Tab, string, typeof Dumbbell][] = [
 ];
 
 function savedTab(): Tab {
+  if (todayDraft()) return 'log'; // 적던 운동 기록이 있으면 그 화면부터
   try { const t = sessionStorage.getItem('tab') as Tab; return TABS.some((x) => x[0] === t) ? t : 'log'; } catch { return 'log'; }
 }
 
@@ -27,6 +30,7 @@ export default function App() {
   const [dietDay, setDietDay] = useState<number | undefined>();
   const [analysisView, setAnalysisView] = useState<View>('week');
   useEffect(() => { requestPersistence(); }, []);
+  useEffect(() => resumeMeals(), []);
   useEffect(() => { try { sessionStorage.setItem('tab', tab); } catch { /* 무시 */ } window.scrollTo(0, 0); }, [tab]);
   const onOpened = useCallback(() => setOpenLog(null), []);
 

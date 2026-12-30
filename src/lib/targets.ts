@@ -64,7 +64,12 @@ export function useDietPlan() {
   const actual = weeklyRate(weights);
   // 방금 바로잡았으면 체중에 아직 안 나타났으므로 2주 동안은 조정 제안을 쉰다. 바로잡기를 제안 중일 때도 겹치지 않게 숨긴다
   const rests = c.kcal == null && ((calDiff != null && Math.abs(calDiff) >= CAL_MIN) || (!!fix && daysAgo(fix.date) < 14));
-  return { formula, fix, cal, calDiff, s, bw, age, days, weeks, loggedDays, bmr: base ? Math.round(base) : null, measured, inbody, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint: rests ? null : adjustHint(actual, range, bw), weights };
+  // 체중을 보고 목표를 바꿨으면 2주가 지나고 그 뒤에 잰 체중이 있어야 다시 제안한다(같은 체중으로 계속 올라가지 않게)
+  const adj = s.calAdjustedAt;
+  const waits = !!adj && (daysAgo(adj) < 14 || (weights[weights.length - 1]?.date ?? '') <= adj);
+  const raw = rests ? null : adjustHint(actual, range, bw);
+  const hint = raw && raw.kcal !== 0 && waits ? { kcal: 0, text: `${Number(adj!.slice(5, 7))}/${Number(adj!.slice(8))}에 목표를 바꿨어요. 2주 지나고 새로 잰 체중을 보고 다시 알려 줄게요.` } : raw;
+  return { formula, fix, cal, calDiff, s, bw, age, days, weeks, loggedDays, bmr: base ? Math.round(base) : null, measured, inbody, maintenance, rec, target, custom: c, perKg: prot?.perKg ?? null, range, actual, hint, weights };
 }
 
 /** 하루 목표 칼로리·단백질 (직접 정한 값 우선) */

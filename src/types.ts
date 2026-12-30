@@ -150,6 +150,8 @@ export interface Settings {
   dietTargets?: DietTargets;
   /** 체중·식단 기록으로 바로잡은 유지 칼로리: 공식 값에 더하는 kcal */
   maintFix?: { kcal: number; date: string };
+  /** 체중 변화를 보고 하루 목표 칼로리를 바꾼 날. 새 체중이 쌓일 때까지 같은 제안을 쉰다 */
+  calAdjustedAt?: string;
   /** 기본 무게 단위 (새 종목은 이 단위로 시작) */
   unit: WUnit;
   /** 종목별 무게 단위 (파운드 기구가 섞인 헬스장용) */
@@ -175,6 +177,19 @@ export interface Meal {
   items: MealItem[];
   /** 작은 미리보기 사진 (data URL) */
   thumb?: string;
+}
+
+/** AI 분석을 맡긴 끼니(끝나면 지움). error가 있으면 실패해서 다시 시도를 기다리는 것 */
+export interface PendingMeal {
+  id: string;
+  kind: 'meal' | 'fav';
+  date: string;
+  time: number;
+  memo: string;
+  photo?: { data: string; mimeType: string };
+  thumb?: string;
+  tries: number;
+  error?: string;
 }
 
 export interface BodyWeight {

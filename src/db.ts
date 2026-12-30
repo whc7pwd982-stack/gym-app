@@ -1,7 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo } from 'react';
-import type { BodyWeight, Exercise, Meal, Routine, Session, Settings } from './types';
+import { clearDrafts } from './lib/logDraft';
+import type { BodyWeight, Exercise, Meal, PendingMeal, Routine, Session, Settings } from './types';
 
 class GymDB extends Dexie {
   routines!: Table<Routine, number>;
@@ -11,6 +12,7 @@ class GymDB extends Dexie {
   kv!: Table<{ key: string; value: unknown }, string>;
   bodyweights!: Table<BodyWeight, string>;
   meals!: Table<Meal, number>;
+  pendingMeals!: Table<PendingMeal, string>;
 
   constructor() {
     super('gym-app');
@@ -30,6 +32,8 @@ class GymDB extends Dexie {
     });
     // v3: 식단 기록
     this.version(3).stores({ meals: '++id, date' });
+    // v4: AI 분석을 기다리는 끼니(사진·메모)
+    this.version(4).stores({ pendingMeals: 'id' });
   }
 }
 
@@ -128,9 +132,18 @@ export async function exportAll() {
 
 export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   if (data?.app !== 'gym-app') throw new Error('이 앱의 백업 파일이 아니에요');
+  // 지우기 전에 모양부터 확인한다. 일부가 빠지거나 깨진 파일이면 지금 기록을 건드리지 않는다(예전 백업엔 체중·식단이 없을 수 있음)
+  const arr = (v: unknown, ok: (x: never) => boolean = () => true) => Array.isArray(v) && v.every((x) => !!x && ok(x as never));
+  const opt = (v: unknown, ok?: (x: never) => boolean) => v === undefined || arr(v, ok);
+  const good = arr(data.routines, (r: Routine) => arr(r.items))
+    && arr(data.sessions, (s: Session) => Number.isFinite(s.startedAt) && arr(s.entries, (e: Session['entries'][number]) => !!e.exerciseId && arr(e.sets)))
+    && arr(data.favorites) && arr(data.customExercises, (e: Exercise) => !!e.id) && arr(data.kv, (k: { key: string }) => !!k.key)
+    && opt(data.bodyweights, (b: BodyWeight) => !!b.date) && opt(data.meals, (m: Meal) => !!m.date && typeof m.title === 'string' && arr(m.items));
+  if (!good || !Number.isFinite(data.version)) throw new Error('백업 파일이 깨졌거나 일부가 빠져 있어요. 지금 기록은 그대로 뒀어요');
   const tables = [db.routines, db.sessions, db.favorites, db.customExercises, db.kv, db.bodyweights, db.meals];
   const ai = await db.kv.get('ai');
-  await db.transaction('rw', tables, async () => {
+  await db.transaction('rw', [...tables, db.pendingMeals], async () => {
+    await db.pendingMeals.clear();
     await Promise.all(tables.map((t) => t.clear()));
     await db.routines.bulkAdd(data.routines ?? []);
     await db.sessions.bulkAdd((data.sessions ?? []).map((s) => ({ ...s, endedAt: s.endedAt ?? s.startedAt })));
@@ -141,6 +154,7 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
     await db.meals.bulkAdd(data.meals ?? []);
     if (ai) await db.kv.put(ai); // 이 기기의 AI 연결 정보는 유지
   });
+  clearDrafts();
 }
 
 export async function requestPersistence() {

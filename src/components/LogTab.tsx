@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CalendarDays, ChevronLeft, ChevronRight, Footprints, Plus, Trophy } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, ChevronLeft, ChevronRight, Footprints, Plus, Trash2, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db, saveBodyweight, useLatestBodyweight, useSettings } from '../db';
 import { fmtU, fmtW, numU, unitFor } from '../lib/units';
 import { filledDrops, setText } from '../lib/drops';
@@ -11,6 +11,7 @@ import { inRange, weekStart } from '../lib/feedback';
 import { recordsOf, type RecordLine } from '../lib/records';
 import { fmtDist, fmtPace, fmtTime, paceOf, runRecords, runText, sumRuns, useRuns, type Run } from '../lib/runs';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
+import { dropDraft, readDrafts, todayDraft, type LogDraft } from '../lib/logDraft';
 import { useSelectedDay } from '../lib/today';
 import type { Session } from '../types';
 import { LogEditor } from './LogEditor';
@@ -27,13 +28,47 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
   const [sel, setSel, today] = useSelectedDay();
   const [monthView, setMonthView] = useState(false);
   const [editing, setEditing] = useState<Session | null>(null);
+  const [draft, setDraft] = useState<LogDraft | null>(null); // 이어 쓰는 중인 기록
+  const [drafts, setDrafts] = useState(readDrafts);
   const [choosing, setChoosing] = useState(false);
   const [records, setRecords] = useState<{ list: RecordLine[]; note: string } | null>(null);
 
   const runs = useRuns();
   const [runEdit, setRunEdit] = useState<Run | 'new' | null>(null);
 
-  useEffect(() => { if (openDraft) { setEditing(openDraft); onOpened(); } }, [openDraft, onOpened]);
+  const turn = useRef(0); // 이어 쓰기를 여는 사이 다른 걸 열거나 버리면, 늦게 끝난 쪽이 덮어쓰지 않게
+  useEffect(() => { turn.current++; }, [sel, choosing, runEdit]);
+  const open = (s: Session) => { turn.current++; setDraft(null); setEditing(s); };
+  useEffect(() => { if (openDraft) { turn.current++; setDraft(null); setEditing(openDraft); onOpened(); } }, [openDraft, onOpened]);
+
+  /** 저장 못 한 기록 이어 쓰기 */
+  const resume = async (d: LogDraft): Promise<boolean> => {
+    const t = ++turn.current;
+    const saved = await db.sessions.toArray();
+    if (t !== turn.current || !readDrafts().some((x) => x.key === d.key && x.at === d.at)) return false;
+    const uids = new Set(d.s.entries.map((e) => e.uid));
+    // 저장 직후에 꺼져서 초안만 남은 경우: 이미 저장된 기록이므로 지운다
+    if (d.s.id == null && saved.some((x) => x.entries.some((e) => uids.has(e.uid)))) { dropDraft(d.key); setDrafts(readDrafts()); return false; }
+    const orig = d.s.id != null ? saved.find((x) => x.id === d.s.id) : undefined;
+    const s = d.s.id != null && !orig ? { ...d.s, id: undefined } : d.s; // 원래 기록이 지워졌으면 새 기록으로
+    setSel(dayStartOf(d.s.startedAt));
+    setDraft({ ...d, s });
+    setEditing(orig ?? s);
+    return true;
+  };
+  /** 저장된 기록 열기. 고치다 만 게 남아 있으면 그걸 이어서 연다 */
+  const openSaved = (x: Session) => {
+    const d = readDrafts().find((y) => y.key === `id${x.id}`);
+    if (!d) { open(x); return; }
+    void resume(d).then((ok) => { if (ok) toast('고치던 기록을 이어서 열었어요', 2500); });
+  };
+  // 오늘 적던 기록이면 앱을 켰을 때 바로 이어서 연다
+  useEffect(() => {
+    const d = openDraft ? null : todayDraft();
+    if (d) void resume(d).then((ok) => { if (ok) toast('적던 기록을 이어서 열었어요', 2500); });
+    return () => { turn.current++; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const byDay = useMemo(() => {
     const m = new Map<string, typeof sessions>();
@@ -55,7 +90,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
   const start = (routineId: number | null) => {
     const r = routineId == null ? null : routines.find((x) => x.id === routineId) ?? null;
     setChoosing(false);
-    setEditing(draftLog(sel, r));
+    open(draftLog(sel, r));
   };
 
   // 그날 요약: 세트·볼륨 + 먹은 칼로리
@@ -112,7 +147,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
 
       {daySessions.map((x) => (
         <div key={x.id} className="list">
-          {(daySessions.length > 1 || !x.entries.some((e) => workingSets(e).length)) && <button className="list-item" onClick={() => setEditing(x)}><span className="grow list-title">{x.routineName}</span><ChevronRight size={18} className="chev" /></button>}
+          {(daySessions.length > 1 || !x.entries.some((e) => workingSets(e).length)) && <button className="list-item" onClick={() => openSaved(x)}><span className="grow list-title">{x.routineName}</span><ChevronRight size={18} className="chev" /></button>}
           {x.entries.filter((e) => workingSets(e).length).map((e) => {
             const ex = map.get(e.exerciseId);
             const u = unitFor(ex, settings);
@@ -128,7 +163,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
             // 유산소는 글이 길어서 이름 아래 줄에 적는다
             const below = ex?.metric === 'cardio';
             return (
-              <button key={e.uid} className="list-item" style={below ? { flexWrap: 'wrap', rowGap: 2 } : undefined} onClick={() => setEditing(x)}>
+              <button key={e.uid} className="list-item" style={below ? { flexWrap: 'wrap', rowGap: 2 } : undefined} onClick={() => openSaved(x)}>
                 <span className="grow list-title newrec-name" style={below ? { flexBasis: '100%' } : undefined}><span className="ellipsis">{ex?.name ?? e.exerciseId}</span>{dayRecords.has(`${x.id}:${e.exerciseId}`) && <Trophy size={15} className="newrec-cup" aria-label="신기록" />}</span>
                 <span className="small muted tnum">{summaryFull}</span>
               </button>
@@ -146,6 +181,15 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
           ))}
         </div>
       )}
+      {!editing && drafts.map((d) => (
+        <div key={d.key} className="list draft-row">
+          <button className="list-item" onClick={() => void resume(d)}>
+            <span className="grow" style={{ minWidth: 0 }}><span className="list-title ellipsis" style={{ display: 'block' }}>저장 안 한 기록 이어쓰기</span><span className="list-sub">{fmtDate(d.s.startedAt)} · {d.s.routineName}</span></span>
+            <ChevronRight size={18} className="chev" />
+          </button>
+          <button className="icon-btn" aria-label="저장 안 한 기록 버리기" onClick={() => { if (confirm('저장 안 한 이 기록을 버릴까요?')) { turn.current++; dropDraft(d.key); setDrafts(readDrafts()); } }}><Trash2 size={18} /></button>
+        </div>
+      ))}
       <div className="log-add">
         <button className={`btn lg ${daySessions.length || dayRuns.length ? 'soft' : 'primary'}`} disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록'}</button>
         <button className="btn soft lg" disabled={sel > today} onClick={() => setRunEdit('new')}><Footprints size={19} />러닝 추가</button>
@@ -177,7 +221,7 @@ export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft:
           {routines.length === 0 && <p className="tiny muted center">루틴 탭에서 나만의 루틴을 만들어 두면 다음부터 한 번에 불러올 수 있어요.</p>}
         </Sheet>
       )}
-      {editing && <LogEditor key={editing.id ?? 'new'} initial={editing} onClose={() => setEditing(null)} onRecords={(list, note) => setRecords({ list, note })} />}
+      {editing && <LogEditor key={draft?.key ?? editing.id ?? 'new'} initial={editing} draft={draft} onClose={() => { setEditing(null); setDraft(null); setDrafts(readDrafts()); }} onRecords={(list, note) => setRecords({ list, note })} />}
       {runEdit && <RunSheet init={runEdit === 'new' ? null : runEdit} day={dateKey(sel)} onClose={() => setRunEdit(null)} onRecords={(list, note) => setRecords({ list, note })} />}
       {records && (
         <Sheet title="" onClose={() => setRecords(null)} footer={<button className="btn primary block" onClick={() => setRecords(null)}>확인</button>}>
