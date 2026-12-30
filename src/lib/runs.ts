@@ -5,7 +5,7 @@ import { weekStart } from './feedback';
 import { parseJson } from './json';
 import type { RecordLine } from './records';
 import { uid } from './routines';
-import { dateKey } from './session';
+import { dateKey, isDate } from './session';
 
 /** 러닝 기록. kv 'runs'에 날짜순(오래된 것 → 최근)으로 저장 → 백업에 같이 들어간다 */
 export interface Run { id: string; date: string; km: number; sec: number; hr: number | null; cadence: number | null; kcal: number | null }
@@ -36,8 +36,10 @@ export const removeRun = (id: string) => change((all) => all.filter((x) => x.id 
 export const runTime = (date: string) => new Date(date + 'T12:00:00').getTime();
 /** 1km에 걸린 초 */
 export const paceOf = (r: { km: number; sec: number }) => r.sec / r.km;
+/** 소수점 아래를 버린 페이스(초). 240초가 239.9999…로 계산되는 일이 있어 아주 조금 더한다 */
+export const paceSec = (secPerKm: number) => Math.floor(secPerKm + 1e-6);
 /** 4'42" (러닝 앱처럼 소수점 아래는 버린다) */
-export function fmtPace(secPerKm: number) { const s = Math.floor(secPerKm + 1e-6); return `${Math.floor(s / 60)}'${String(s % 60).padStart(2, '0')}"`; }
+export function fmtPace(secPerKm: number) { const s = paceSec(secPerKm); return `${Math.floor(s / 60)}'${String(s % 60).padStart(2, '0')}"`; }
 export function fmtTime(sec: number) {
   const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
@@ -76,13 +78,13 @@ export function runRecords(r: Run, all: Run[]): RecordLine[] {
   const out: RecordLine[] = [];
   if (longest && r.km > longest.km) out.push({ exerciseId: 'run-km', name: '러닝 최장 거리', now: `${fmtDist(r.km)}km`, prev: `이전 ${fmtDist(longest.km)}km`, prevAt: runTime(longest.date), gain: `+${fmtDist(r.km - longest.km)}km` });
   // 1km 이상에서 최고면 3·5km 이상에서도 최고라서, 가장 넓은 것 하나만 알린다
-  const best = paces.find((p) => r.km >= p.km && Math.floor(paceOf(r)) < Math.floor(paceOf(p.run)));
-  if (best) out.push({ exerciseId: 'run-pace', name: `러닝 페이스 (${best.km}km 이상)`, now: `${fmtPace(paceOf(r))}/km`, prev: `이전 ${fmtPace(paceOf(best.run))}/km`, prevAt: runTime(best.run.date), gain: `-${Math.floor(paceOf(best.run)) - Math.floor(paceOf(r))}초` });
+  const best = paces.find((p) => r.km >= p.km && paceSec(paceOf(r)) < paceSec(paceOf(p.run)));
+  if (best) out.push({ exerciseId: 'run-pace', name: `러닝 페이스 (${best.km}km 이상)`, now: `${fmtPace(paceOf(r))}/km`, prev: `이전 ${fmtPace(paceOf(best.run))}/km`, prevAt: runTime(best.run.date), gain: `-${paceSec(paceOf(best.run)) - paceSec(paceOf(r))}초` });
   return out;
 }
 
 export function checkRun(d: RunDraft): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return '날짜를 넣어 주세요';
+  if (!isDate(d.date)) return '날짜를 넣어 주세요';
   if (d.date > dateKey(Date.now())) return '날짜가 오늘보다 뒤예요';
   if (!d.km) return '거리를 넣어 주세요';
   if (!d.sec) return '시간을 넣어 주세요';
@@ -120,7 +122,7 @@ const system = () => `러닝 앱(나이키 런 클럽, 스트라바, 애플 운�
 /** "05:28" → 328, "1:02:03" → 3723 */
 export function parseClock(t: unknown): number | null {
   const p = typeof t === 'string' ? t.match(/\d+/g)?.map(Number) : null;
-  if (!p || p.length < 2 || p.length > 3) return null;
+  if (!p || p.length < 2 || p.length > 3 || p.slice(1).some((n) => n > 59)) return null;
   return p.reduce((a, n) => a * 60 + n, 0) || null;
 }
 
@@ -138,7 +140,7 @@ export async function readRun(photo: { mimeType: string; data: string }, ask: As
   if (j.found === false || (km == null && sec == null)) throw new Error('러닝 기록을 찾지 못했어요. 거리와 시간이 나온 화면을 올리거나 직접 적어 주세요');
   const pace = parseClock(j.pace);
   const real = km && sec ? sec / km : null;
-  const date = typeof j.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.date) && !Number.isNaN(Date.parse(j.date)) && j.date <= dateKey(Date.now()) ? j.date : null;
+  const date = isDate(j.date) && j.date <= dateKey(Date.now()) ? j.date : null;
   return {
     km, sec, hr: int(n(j.hr, 30, 250)), cadence: int(n(j.cadence, 30, 300)), kcal: int(n(j.kcal, 1, 10000)), date,
     weekday: typeof j.weekday === 'string' ? j.weekday : null,
@@ -151,7 +153,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 /** AI 코치에게 넘길 러닝 요약 */
 export function runFacts(all: Run[], relDay: (t: number) => string, now = Date.now()): string[] {
   if (!all.length) return ['기록 없음'];
-  const recent = all.filter((r) => runTime(r.date) >= now - 28 * DAY), s = sumRuns(recent), b = runBests(all);
+  const recent = all.filter((r) => r.date >= dateKey(now - 27 * DAY) && r.date <= dateKey(now)), s = sumRuns(recent), b = runBests(all);
   return [
     `최근 4주 ${s.count}번, 합계 ${r1(s.km)}km${s.pace ? `, 평균 페이스 ${fmtPace(s.pace)}/km` : ''}. 마지막 러닝: ${relDay(runTime(all[all.length - 1].date))}`,
     ...recent.slice(-12).map((r) => `${relDay(runTime(r.date))}: ${fmtDist(r.km)}km, ${fmtTime(r.sec)}, 페이스 ${fmtPace(paceOf(r))}/km${r.hr ? `, 평균 심박 ${r.hr}` : ''}${r.cadence ? `, 케이던스 ${r.cadence}` : ''}`),

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { patchSettings, useSettings } from '../db';
 import { fromInput, fromPace, paceOfSpeed, parsePace, toInput, type CardioField, type CardioSet } from '../lib/cardio';
-import { NumCell } from './ui';
+import { NumCell, toast } from './ui';
 
 /** 칸 제목. 러닝머신 속도는 눌러서 km/h ⇄ 페이스로 바꾼다 */
 export function CardioHead({ f }: { f: CardioField }) {
@@ -20,20 +20,25 @@ export function CardioCell({ f, x, sug, onChange }: { f: CardioField; x: Partial
 function PaceCell({ speed, placeholder, onChange }: { speed: number | null; placeholder: string; onChange: (speed: number | null) => void }) {
   const shown = speed ? paceOfSpeed(speed) : '';
   const [text, setText] = useState<string | null>(null); // null = 치는 중 아님
+  const before = useRef<number | null>(null); // 칸을 누르기 전 속도
   // 밖에서 값이 바뀌면(지난번 그대로 등) 치던 글자를 버린다
   useEffect(() => { setText((t) => (t != null && fromPace(parsePace(t)) !== speed ? null : t)); }, [speed]);
   return (
-    <input className={`cell ${text ?? shown ? 'filled' : ''}`} inputMode="numeric" aria-label="페이스" placeholder={placeholder} value={text ?? shown}
+    <input className={`cell ${text ?? shown ? 'filled' : ''}`} inputMode="numeric" aria-label="페이스" placeholder={placeholder} value={text ?? shown} onFocus={() => { before.current = speed; }}
       onChange={(e) => {
         const old = text ?? shown;
         let d = e.target.value.replace(/\D/g, '');
         // 끝의 " 기호를 지우면 숫자 하나를 지운 것으로 본다
-        if (e.target.value.length < old.length && d === old.replace(/\D/g, '')) d = d.slice(0, -1);
+        if (old.endsWith('"') && e.target.value === old.slice(0, -1)) d = d.slice(0, -1);
         d = d.slice(0, 4);
         const t = d.length > 2 ? `${Number(d.slice(0, -2))}'${d.slice(-2)}"` : d;
         setText(t);
         onChange(fromPace(parsePace(t)));
       }}
-      onBlur={() => setText(null)} />
+      onBlur={() => {
+        // 없는 페이스를 적었으면 지우지 말고 원래 값으로 되돌린다
+        if (text && parsePace(text) == null) { onChange(before.current); toast('페이스를 다시 적어 주세요. 5분 30초면 530이에요', 2500); }
+        setText(null);
+      }} />
   );
 }

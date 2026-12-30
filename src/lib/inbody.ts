@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveBodyweight } from '../db';
 import type { Part } from './ai';
 import { parseJson } from './json';
-import { dateKey } from './session';
+import { dateKey, isDate } from './session';
 
 /** 인바디 검사 기록. kv 'inbody'에 날짜순(오래된 것 → 최근)으로 저장 → 백업에 같이 들어간다 */
 export interface InBody { date: string; weight: number | null; muscle: number | null; fatMass: number | null; fatPct: number | null; bmr: number | null }
@@ -51,7 +51,7 @@ export const daysSince = (date: string) => Math.round((new Date(dateKey(Date.now
 
 /** 저장을 막을 문제(error)와, 확인만 부탁할 문제(warn) */
 export function checkInbody(r: InBody): { error?: string; warn?: string } {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return { error: '검사 날짜를 넣어 주세요' };
+  if (!isDate(r.date)) return { error: '검사 날짜를 넣어 주세요' };
   if (r.date > dateKey(Date.now())) return { error: '검사 날짜가 오늘보다 뒤예요' };
   if (INBODY_FIELDS.every((f) => r[f.k] == null)) return { error: '값을 하나 이상 넣어 주세요' };
   const bad = INBODY_FIELDS.find((f) => r[f.k] != null && (r[f.k]! < f.min || r[f.k]! > f.max));
@@ -89,6 +89,6 @@ export async function readInbody(photo: { mimeType: string; data: string }, ask:
     return [f.k, n >= f.min && n <= f.max ? Math.round(n * 10) / 10 : null];
   })) as Omit<InBody, 'date'>;
   if (j.found === false || INBODY_FIELDS.every((f) => out[f.k] == null)) throw new Error('인바디 값을 찾지 못했어요. 결과지가 다 나오게 다시 찍거나 직접 적어 주세요');
-  const d = typeof j.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(j.date) && !Number.isNaN(Date.parse(j.date)) && j.date <= dateKey(Date.now()) ? j.date : null;
+  const d = isDate(j.date) && j.date <= dateKey(Date.now()) ? j.date : null;
   return { ...out, date: d };
 }

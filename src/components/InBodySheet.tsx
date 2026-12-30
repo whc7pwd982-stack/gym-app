@@ -117,6 +117,7 @@ function InBodyForm({ init, onClose }: { init: InBody | null; onClose: () => voi
       <p className="tiny muted" style={{ margin: '8px 4px 14px' }} aria-live="polite">
         {reading ? <span className="row" style={{ gap: 6 }}><Loader2 size={14} className="spin" />AI가 결과지를 읽는 중이에요…</span> : note || '사진은 AI가 값을 읽는 데만 쓰고 앱에 저장하지 않아요. 이름은 가리고 찍어도 돼요.'}
       </p>
+      <fieldset disabled={reading} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: reading ? 0.5 : 1 }}>
       <label className="field"><span className="field-label">검사 날짜</span>
         <input className="input" type="date" max={dateKey(Date.now())} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
       </label>
@@ -129,6 +130,7 @@ function InBodyForm({ init, onClose }: { init: InBody | null; onClose: () => voi
           </label>
         ))}
       </div>
+      </fieldset>
       {warn && <p className="small" style={{ color: 'var(--danger)', marginTop: 10 }}>{warn}</p>}
       {bmr && !bmr.printed && <p className="tiny muted" style={{ marginTop: 10 }}>기초대사량이 비어 있어서 체중과 체지방으로 계산한 {bmr.kcal.toLocaleString()}kcal를 써요.</p>}
     </Sheet>

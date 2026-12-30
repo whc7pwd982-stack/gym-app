@@ -18,6 +18,7 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
   const [note, setNote] = useState('');
   const dateRef = useRef(v.date); // 읽는 동안 날짜를 바꿔도 바꾼 날짜를 쓴다
   useEffect(() => { dateRef.current = v.date; }, [v.date]);
+  const ai = useRef<Partial<Record<'km' | 'hr' | 'cadence' | 'kcal' | 'sec', number | null>>>({}); // 지난 캡처에서 채운 값
   const album = useRef<HTMLInputElement>(null);
   const saving = useRef(false);
   const alive = useRef(true);
@@ -32,8 +33,13 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
       const r = await readRun({ data, mimeType }, askGemini);
       if (!alive.current) return;
       const date = r.date ?? dateRef.current;
-      setV((o) => ({ ...o, date, km: r.km, hr: r.hr, cadence: r.cadence, kcal: r.kcal }));
-      setMin(r.sec == null ? null : Math.floor(r.sec / 60)); setSs(r.sec == null ? null : r.sec % 60);
+      // 캡처에 없는 값은, 직접 적었거나 저장돼 있던 것이면 남기고 지난 캡처가 채운 것이면 비운다
+      const old = ai.current;
+      const pick = (k: 'km' | 'hr' | 'cadence' | 'kcal', now: number | null) => r[k] ?? (now === old[k] ? null : now);
+      setV((o) => ({ ...o, date, km: pick('km', o.km), hr: pick('hr', o.hr), cadence: pick('cadence', o.cadence), kcal: pick('kcal', o.kcal) }));
+      const t = r.sec ?? (sec === old.sec ? null : sec);
+      setMin(t == null ? null : Math.floor(t / 60)); setSs(t == null ? null : t % 60);
+      ai.current = { km: r.km, hr: r.hr, cadence: r.cadence, kcal: r.kcal, sec: r.sec };
       const miss = [r.km == null && '거리', r.sec == null && '시간'].filter(Boolean).join('·');
       setNote([
         r.mismatch ? '캡처에 적힌 페이스와 거리·시간이 안 맞아요. 숫자를 꼭 확인해 주세요.' : '캡처와 숫자가 같은지 확인하고 저장해 주세요.',
@@ -50,7 +56,7 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
   const pace = v.km && sec ? sec / v.km : null;
   const save = async () => {
     if (saving.current) return;
-    const error = checkRun(draft);
+    const error = (ss ?? 0) > 59 && min != null ? '초는 59까지예요' : checkRun(draft);
     if (error) { toast(error, 2500); return; }
     if (!init && all.some((r) => r.date === v.date && r.km === v.km && r.sec === sec) && !confirm('똑같은 러닝이 이미 저장돼 있어요. 한 번 더 저장할까요?')) return;
     saving.current = true;
@@ -73,6 +79,8 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
       <p className="tiny muted" style={{ margin: '8px 4px 14px' }} aria-live="polite">
         {reading ? <span className="row" style={{ gap: 6 }}><Loader2 size={14} className="spin" />AI가 캡처를 읽는 중이에요…</span> : note || '나이키 런 클럽 같은 러닝 앱의 결과 화면을 올리면 칸을 채워 줘요. 캡처는 저장하지 않아요. 지도는 잘라내고 올려도 돼요.'}
       </p>
+      {/* 읽는 동안 고친 값이 덮이지 않게 잠근다 */}
+      <fieldset disabled={reading} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, opacity: reading ? 0.5 : 1 }}>
       <label className="field"><span className="field-label">날짜</span>
         <input className="input" type="date" max={dateKey(Date.now())} value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />
       </label>
@@ -87,6 +95,7 @@ export function RunSheet({ init, day, onClose, onRecords }: { init: Run | null; 
           <label className="diet-cell" key={k}><span>{label}</span><NumCell label={label} decimal={false} value={v[k]} placeholder="–" onChange={(n) => setV((o) => ({ ...o, [k]: n }))} /></label>
         ))}
       </div>
+      </fieldset>
       <p className="tiny muted" style={{ margin: '10px 4px 0' }}>아래 세 칸은 비워도 돼요. 칼로리는 참고용이고 하루 목표 칼로리에는 더하지 않아요.</p>
     </Sheet>
   );

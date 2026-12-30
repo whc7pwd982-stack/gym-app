@@ -2,7 +2,7 @@ import { ChevronRight, Footprints } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { weekStart } from '../lib/feedback';
-import { fmtDist, fmtPace, fmtTime, paceOf, runBests, runsBetween, runTime, sumRuns, useRuns, weeklyKm, type Run } from '../lib/runs';
+import { fmtDist, fmtPace, fmtTime, paceOf, paceSec, runBests, runsBetween, runTime, sumRuns, useRuns, weeklyKm, type Run } from '../lib/runs';
 import { useToday } from '../lib/today';
 import { RunSheet } from './RunSheet';
 import { Empty, fmtDate } from './ui';
@@ -24,7 +24,7 @@ export function RunView() {
   const weeks = useMemo(() => weeklyKm(all, 6), [all, today]);
   const best = useMemo(() => runBests(all), [all]);
   if (!all.length) return <div className="card"><Empty icon={<Footprints size={26} />} title="아직 러닝 기록이 없어요" sub="기록 탭의 러닝 추가에서 캡처를 올리거나 직접 적어 보세요" /></div>;
-  const pts = all.slice(-20).map((r) => ({ date: md(runTime(r.date)), pace: Math.floor(paceOf(r)), km: r.km }));
+  const pts = all.slice(-20).map((r) => ({ date: md(runTime(r.date)), pace: paceSec(paceOf(r)), km: r.km }));
   const diff = Math.round((cur.km - prev.km) * 100) / 100;
   const list = [...all].reverse();
   return (

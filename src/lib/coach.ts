@@ -64,15 +64,17 @@ function buildFacts({ runs, sessions, routines, meals, map, plan, settings: s, b
   if (plan.inbody.length) push('인바디', plan.inbody.slice(-3).map((x) => `${relDay(new Date(x.date + 'T12:00:00').getTime())}: 체중 ${x.weight ?? '-'}kg, 골격근량 ${x.muscle ?? '-'}kg, 체지방량 ${x.fatMass ?? '-'}kg, 체지방률 ${x.fatPct ?? '-'}%`));
 
   // 운동 빈도
-  const w4 = done.filter((x) => x.startedAt >= now - 28 * DAY);
+  // 유산소만 한 날은 웨이트로 세지 않는다
+  const lifted = done.filter((x) => x.entries.some((en) => map.get(en.exerciseId)?.metric !== 'cardio' && workingSets(en).length));
+  const w4 = lifted.filter((x) => x.startedAt >= now - 28 * DAY);
   const days4 = new Set(w4.map((x) => dateKey(x.startedAt))).size;
-  push('웨이트 운동 빈도 (러닝은 따로)', [`최근 4주 ${days4}일 운동 (주 평균 ${r1(days4 / 4)}회). 마지막 웨이트: ${done.length ? relDay(done[done.length - 1].startedAt) : '없음'}`]);
+  push('웨이트 운동 빈도 (유산소·러닝은 빼고)', [`최근 4주 ${days4}일 운동 (주 평균 ${r1(days4 / 4)}회). 마지막 웨이트: ${lifted.length ? relDay(lifted[lifted.length - 1].startedAt) : '없음'}`]);
 
   push('러닝', runFacts(runs, (t) => relDay(t, now), now));
 
   // 최근 2주 운동 기록 (상대 날짜)
   const w2 = done.filter((x) => x.startedAt >= dayStartOf(now) - 13 * DAY);
-  push('최근 2주 웨이트 기록', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
+  push('최근 2주 운동 기록 (웨이트·기구 유산소)', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
     const ex = map.get(en.exerciseId); const u = unitFor(ex, s);
     const sets = workingSets(en).map((y) => setText(ex, y, u, fmtW) + dropText(y, u, fmtW)).join(', ');
     return sets ? `${ex?.name ?? en.exerciseId}(${sets})` : '';

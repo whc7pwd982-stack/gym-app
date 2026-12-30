@@ -114,7 +114,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
 
       {daySessions.map((x) => (
         <div key={x.id} className="list">
-          {daySessions.length > 1 && <button className="list-item" onClick={() => setEditing(x)}><span className="grow list-title">{x.routineName}</span><ChevronRight size={18} className="chev" /></button>}
+          {(daySessions.length > 1 || !x.entries.some((e) => workingSets(e).length)) && <button className="list-item" onClick={() => setEditing(x)}><span className="grow list-title">{x.routineName}</span><ChevronRight size={18} className="chev" /></button>}
           {x.entries.filter((e) => workingSets(e).length).map((e) => {
             const ex = map.get(e.exerciseId);
             const u = unitFor(ex, settings);

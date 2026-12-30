@@ -8,6 +8,12 @@ import { makeItem, planOf, uid } from './routines';
 export const emptySet = (): SetLog => ({ weight: null, reps: null, rir: null, seconds: null, distance: null, done: false, warmup: false });
 
 export const noon = (dayStart: number) => dayStart + 12 * 3600000;
+/** 달력에 있는 날짜인지 (2월 30일 같은 날짜는 브라우저가 3월로 넘겨 버린다) */
+export function isDate(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
 export function dayStartOf(t: number) { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
 export function dateKey(t: number) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
@@ -33,7 +39,7 @@ export function entryFor(e: Exercise): SessionEntry {
 
 /** 입력된 값이 있으면 완료한 세트로 본다 */
 export function isFilled(x: SetLog) {
-  return (x.reps ?? 0) > 0 || (x.seconds ?? 0) > 0 || (x.distance ?? 0) > 0 || (x.speed ?? 0) > 0 || (x.level ?? 0) > 0 || (x.kcal ?? 0) > 0 || (x.spm ?? 0) > 0;
+  return (x.reps ?? 0) > 0 || (x.seconds ?? 0) > 0 || (x.distance ?? 0) > 0 || (x.speed ?? 0) > 0 || (x.level ?? 0) > 0 || (x.kcal ?? 0) > 0 || (x.spm ?? 0) > 0 || (x.rpm ?? 0) > 0 || (x.incline ?? 0) > 0;
 }
 
 const BUILTIN_MAP = new Map(BUILTIN.map((e) => [e.id, e]));

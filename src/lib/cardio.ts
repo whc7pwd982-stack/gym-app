@@ -82,6 +82,7 @@ export function paceOfSpeed(kmh: number) { const s = Math.round(3600 / kmh); ret
 /** 5'30" → 330초. 숫자 하나나 둘만 있으면 분으로 본다. 1분~60분을 벗어나면 null */
 export function parsePace(t: string): number | null {
   const m = t.match(/^(\d+)(?:'(\d{2})"?)?$/);
+  if (Number(m?.[2] ?? 0) > 59) return null; // 5'90" 같은 페이스는 없다
   const s = m ? Number(m[1]) * 60 + Number(m[2] ?? 0) : 0;
   return s >= 60 && s <= 3600 ? s : null;
 }
@@ -112,7 +113,7 @@ export function nextCardio(e: Exercise, sets: CardioSet[]): { set: Partial<Cardi
   const sec = top.seconds ?? 0, v = top[k];
   if (k === 'seconds') return { set: { ...base, seconds: sec + step }, note: `가장 오래 한 세트보다 ${step}초 더 해보세요`, harder: false };
   const byTime = k === 'speed' || k === 'level' || k === 'spm';
-  if (v && (!byTime || sec >= 30 * 60) && !(k === 'level' && v >= LEVEL_TOP) && !(k === 'spm' && v >= SPM_TOP)) {
+  if (v && (!byTime || sec >= 30 * 60) && !(k === 'level' && v + step > LEVEL_TOP) && !(k === 'spm' && v + step > SPM_TOP)) {
     const f = kind.fields.find((x) => x.k === k)!;
     const more = k === 'level' ? '레벨을 1 올려보세요' : k === 'speed' ? `속도를 ${step}km/h 올려보세요` : k === 'spm' ? `SPM을 ${step} 올려보세요` : `${f.text(step)} 더 해보세요`;
     return { set: { ...base, [k]: r(v + step, 2) }, note: k === 'spm' ? `같은 시간 동안 ${more}` : sec ? `같은 시간에 ${more}` : more, harder: byTime };

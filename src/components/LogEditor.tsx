@@ -79,7 +79,7 @@ export function LogEditor({ initial, onClose, onRecords }: { initial: Session; o
     if (recs.length && onRecords) onRecords(recs, note); else toast(note);
   };
   const save = async () => {
-    if (st.sets === 0 && s.entries.every((e) => e.sets.every((x) => !isFilled(x)))) {
+    if (st.sets === 0 && s.entries.every((e) => e.sets.every((x) => !x.done || !isFilled(x)))) {
       alert('입력한 세트가 없어요. 무게·횟수나 시간을 적고 저장해 주세요.');
       return;
     }
