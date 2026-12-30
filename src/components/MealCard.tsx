@@ -9,7 +9,7 @@ import { runJob, useJobs } from '../lib/jobs';
 import { dateKey } from '../lib/session';
 import { useDailyTargets } from '../lib/targets';
 import type { Meal, MealItem } from '../types';
-import { NumCell, Sheet, toast } from './ui';
+import { NumCell, Sheet, dropUndo, toast } from './ui';
 
 const sum = (items: MealItem[], k: keyof Omit<MealItem, 'name' | 'amount'>) => Math.round(items.reduce((a, x) => a + (Number(x[k]) || 0), 0));
 
@@ -29,7 +29,18 @@ export function MealCard({ day }: { day: number }) {
   const favs = useFavMeals();
   const [managing, setManaging] = useState(false);
   const [favDraft, setFavDraft] = useState<FavMeal | 'new' | null>(null);
-  const addFav = async (f: FavMeal) => { await logFav(f, key); toast(`${f.title} ${sum(f.items, 'kcal')}kcal 기록했어요`); };
+  // 되돌리기: 알림이 떠 있는 동안 같은 날짜에 연달아 누른 건 한꺼번에 되돌린다
+  const undos = useRef<{ at: number; date?: string; list: (() => Promise<void>)[] }>({ at: 0, list: [] });
+  const addFav = async (f: FavMeal) => {
+    const undo = await logFav(f, key);
+    const old = undos.current;
+    const list = [...(old.date === key && Date.now() - old.at < 4000 ? old.list : []), undo];
+    undos.current = { at: Date.now(), date: key, list };
+    toast(list.length > 1 ? `${list.length}개 기록했어요` : `${f.title} ${sum(f.items, 'kcal')}kcal 기록했어요`, 4000,
+      { label: list.length > 1 ? '모두 되돌리기' : '되돌리기', run: () => { undos.current = { at: 0, list: [] }; void Promise.all(list.map((u) => u())); } });
+  };
+  // 끼니를 고치기 시작하면 되돌리기를 치운다(지운 끼니가 저장으로 되살아나지 않게)
+  const edit = (m: Meal) => { undos.current = { at: 0, list: [] }; dropUndo(); setDraft(m); };
 
   const all = meals.flatMap((m) => m.items);
   const kcal = sum(all, 'kcal'), protein = sum(all, 'protein'), carbs = sum(all, 'carbs'), fat = sum(all, 'fat');
@@ -86,15 +97,18 @@ export function MealCard({ day }: { day: number }) {
       <div className="meal-add">
         <button className="btn primary grow" onClick={() => fileRef.current?.click()} aria-label="카메라로 찍기"><Camera size={18} />사진</button>
         <button className="btn grow" onClick={() => albumRef.current?.click()} aria-label="갤러리에서 고르기"><ImageIcon size={18} />앨범</button>
+        <button className="btn grow" onClick={() => { setPhoto(null); setAsking('meal'); }}><Pencil size={17} />글로 쓰기</button>
       </div>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       <input ref={albumRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
       {/* 자주 먹는 음식: 누르면 AI 없이 바로 이 날짜에 기록 */}
-      <div className="row-between fav-head">
-        <span className="section-label" style={{ margin: 0, padding: 0 }}>자주 먹는 음식</span>
-        {favs.length > 0 && <button className="link" onClick={() => setManaging(true)}>관리</button>}
-      </div>
-      <div className="fav-row">
+      {favs.length > 0 && (
+        <div className="row-between fav-head">
+          <span className="section-label" style={{ margin: 0, padding: 0 }}>자주 먹는 음식</span>
+          <button className="link" onClick={() => setManaging(true)}>전체 보기</button>
+        </div>
+      )}
+      {(favs.length > 0 || favPending.length > 0) && <div className="fav-row">
         {favs.map((f) => (
           <button key={f.id} className="fav-card" onClick={() => addFav(f)} aria-label={`${f.title} 기록하기`}>
             <span className="fav-title">{f.title}</span>
@@ -102,9 +116,8 @@ export function MealCard({ day }: { day: number }) {
           </button>
         ))}
         {favPending.map((j) => <div key={j.id} className="fav-card new"><Loader2 size={16} className="spin" />AI가 계산 중…</div>)}
-        <button className="fav-card new" onClick={askFav}><Plus size={16} />{favs.length ? '추가' : '매번 먹는 음식 추가'}</button>
-      </div>
-      <div className="list meal-list">
+      </div>}
+      {meals.length + pending.length > 0 ? <div className="list meal-list">
 
       {pending.map((j) => (
         <div key={j.id} className="meal-row">
@@ -114,7 +127,7 @@ export function MealCard({ day }: { day: number }) {
         </div>
       ))}
       {meals.map((m) => (
-        <button key={m.id} className="meal-row" onClick={() => setDraft(m)}>
+        <button key={m.id} className="meal-row" onClick={() => edit(m)}>
           {m.thumb ? <img src={m.thumb} alt="" /> : <span className="meal-ph"><Utensils size={16} /></span>}
           <span className="grow" style={{ textAlign: 'left' }}>
             <span className="list-title ellipsis" style={{ display: 'block' }}>{m.title}</span>
@@ -123,11 +136,8 @@ export function MealCard({ day }: { day: number }) {
           <b className="tnum">{sum(m.items, 'kcal')}<small className="muted"> kcal</small></b>
         </button>
       ))}
-      <button className="meal-row" onClick={() => { setPhoto(null); setAsking('meal'); }}>
-        <span className="meal-ph dashed"><Pencil size={16} /></span>
-        <span className="grow" style={{ textAlign: 'left' }}><span className="list-title" style={{ display: 'block' }}>글로 적어서 추가</span>{meals.length === 0 && <span className="list-sub">사진이나 글로 올리면 AI가 칼로리·단백질을 계산해요</span>}</span>
-      </button>
-      </div>
+      </div> : <p className="small muted center" style={{ padding: '18px 0 22px' }}>사진이나 글로 올리면<br />AI가 칼로리와 단백질을 계산해요</p>}
+      {!favs.length && !favPending.length && <button className="link center-link" style={{ marginTop: 0 }} onClick={askFav}><Plus size={15} />자주 먹는 음식 등록</button>}
 
       {asking && (
         <Sheet title={asking === 'fav' ? '자주 먹는 음식 추가' : '식단 분석'} onClose={closeAsk}

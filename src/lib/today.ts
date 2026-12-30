@@ -15,9 +15,9 @@ export function useToday(): number {
 }
 
 /** 고른 날짜. '오늘'을 보고 있었으면 날이 바뀔 때 새 오늘로 따라간다(지난 날짜를 골라 둔 건 그대로) */
-export function useSelectedDay(): [number, (t: number) => void, number] {
+export function useSelectedDay(initial?: number): [number, (t: number) => void, number] {
   const today = useToday();
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initial ?? today);
   const was = useRef(today);
   useEffect(() => {
     const old = was.current;

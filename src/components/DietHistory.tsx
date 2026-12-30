@@ -57,8 +57,6 @@ export function DietHistory({ target, selected, onPick }: { target: { kcal: numb
   );
 
   return (
-    <>
-      <div className="section-label">식단 기록 한눈에</div>
       <section className="card">
         <div className="seg" style={{ marginBottom: 10 }}>
           <button className={mode === 'week' ? 'on' : ''} onClick={() => { setMode('week'); setOffset(0); }}>주간</button>
@@ -80,10 +78,9 @@ export function DietHistory({ target, selected, onPick }: { target: { kcal: numb
             {chart('kcal', target.kcal, kcalOk, 'kcal')}
             <div className="small text-2" style={{ marginTop: 6 }}>단백질</div>
             {chart('protein', target.protein, protOk, 'g')}
-            <p className="tiny muted" style={{ marginTop: 6 }}>점선 = 목표 · 초록 = 목표 맞춤(칼로리 ±10%, 단백질 95% 이상) · 막대를 누르면 맨 위 기록이 그날로 바뀌어요</p>
+            <p className="tiny muted" style={{ marginTop: 6 }}>점선 = 목표 · 초록 = 목표 맞춤(칼로리 ±10%, 단백질 95% 이상) · 막대를 누르면 식단 화면이 그날로 바뀌어요</p>
           </>
         )}
       </section>
-    </>
   );
 }

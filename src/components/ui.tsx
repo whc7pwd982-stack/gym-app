@@ -75,14 +75,22 @@ export function Empty({ icon, title, sub, children }: { icon?: ReactNode; title:
   );
 }
 
-let toastSetter: ((t: string | null) => void) | null = null;
-export function toast(msg: string, ms = 1800) { toastMs = ms; toastSetter?.(msg); }
-let toastMs = 1800;
+interface ToastMsg { text: string; ms: number; action?: { label: string; run: () => void } }
+let toastSetter: ((t: ToastMsg | null, act?: boolean) => void) | null = null;
+export function toast(text: string, ms = 1800, action?: ToastMsg['action']) { toastSetter?.({ text, ms, action }, !!action); }
+/** 되돌리기 알림을 치운다(그 기록을 고치기 시작했을 때) */
+export const dropUndo = () => toastSetter?.(null, true);
 export function ToastHost() {
-  const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => { toastSetter = setMsg; return () => { toastSetter = null; }; }, []);
-  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), toastMs); return () => clearTimeout(t); }, [msg]);
-  return msg ? <div className="toast">{msg}</div> : null;
+  // 되돌리기가 있는 알림은 자리를 따로 둔다: AI 분석 완료 같은 알림이 와도 밀려나지 않게
+  const [msg, setMsg] = useState<ToastMsg | null>(null);
+  const [act, setAct] = useState<ToastMsg | null>(null);
+  useEffect(() => { toastSetter = (t, isAct) => (isAct ? setAct : setMsg)(t); return () => { toastSetter = null; }; }, []);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), msg.ms); return () => clearTimeout(t); }, [msg]);
+  useEffect(() => { if (!act) return; const t = setTimeout(() => setAct(null), act.ms); return () => clearTimeout(t); }, [act]);
+  return <>
+    {msg && <div className={`toast ${act ? 'above' : ''}`}>{msg.text}</div>}
+    {act && <div className="toast">{act.text}<button className="toast-act" onClick={() => { act.action?.run(); setAct(null); }}>{act.action?.label}</button></div>}
+  </>;
 }
 
 /** 숫자 입력칸. 입력 중인 "62." 같은 값을 잃지 않도록 문자열로 들고 있다 */
@@ -94,6 +102,8 @@ export function NumCell({ value, placeholder, onChange, label, decimal = true }:
   }, [value]);
   return (
     <input className={`cell ${text ? 'filled' : ''}`} inputMode={decimal ? 'decimal' : 'numeric'} aria-label={label} placeholder={placeholder} value={text}
+      // 누르면 전체 선택 → 지우지 않고 바로 새 숫자를 친다
+      onFocus={(e) => { const el = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === el) el.setSelectionRange(0, el.value.length); }); }}
       onChange={(e) => {
         const t = e.target.value.replace(',', '.');
         if (!/^\d*\.?\d*$/.test(t)) return;

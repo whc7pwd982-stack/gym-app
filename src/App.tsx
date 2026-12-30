@@ -24,6 +24,7 @@ function savedTab(): Tab {
 export default function App() {
   const [tab, setTab] = useState<Tab>(savedTab);
   const [openLog, setOpenLog] = useState<Session | null>(null);
+  const [dietDay, setDietDay] = useState<number | undefined>();
   const [analysisView, setAnalysisView] = useState<View>('week');
   useEffect(() => { requestPersistence(); }, []);
   useEffect(() => { try { sessionStorage.setItem('tab', tab); } catch { /* 무시 */ } window.scrollTo(0, 0); }, [tab]);
@@ -38,15 +39,16 @@ export default function App() {
   const goTab = (k: Tab) => {
     if (k === tab || !canLeave()) return;
     if (k === 'analysis') setAnalysisView('week');
+    if (k === 'diet') setDietDay(undefined); // 탭으로 열면 늘 오늘
     setTab(k);
   };
 
   return (
     <div className="app">
       <main>
-        {tab === 'log' && <LogTab openDraft={openLog} onOpened={onOpened} goAnalysis={(v) => { setAnalysisView(v ?? 'week'); setTab('analysis'); }} goDiet={() => setTab('diet')} />}
+        {tab === 'log' && <LogTab openDraft={openLog} onOpened={onOpened} goAnalysis={(v) => { setAnalysisView(v ?? 'week'); setTab('analysis'); }} goDiet={(d) => { setDietDay(d); setTab('diet'); }} />}
         {tab === 'routines' && <RoutinesTab onLog={logRoutineToday} />}
-        {tab === 'diet' && <DietTab goProfile={() => setTab('profile')} goCoach={() => { setAnalysisView('coach'); setTab('analysis'); }} />}
+        {tab === 'diet' && <DietTab initialDay={dietDay} goProfile={() => setTab('profile')} goCoach={() => { setAnalysisView('coach'); setTab('analysis'); }} />}
         {tab === 'analysis' && <AnalysisTab key={analysisView} initialView={analysisView} />}
         {tab === 'profile' && <ProfileTab />}
       </main>

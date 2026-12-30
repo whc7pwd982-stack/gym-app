@@ -14,7 +14,7 @@ import { CAL_MIN, useDietPlan } from '../lib/targets';
 import type { DietTargets, Phase } from '../types';
 import { DietHistory } from './DietHistory';
 import { MealCard } from './MealCard';
-import { fmtDate, toast } from './ui';
+import { fmtDate, Sheet, toast } from './ui';
 
 const DAY = 86400000;
 const PHASES: Phase[] = ['bulk', 'lean', 'maintain', 'recomp', 'cut'];
@@ -39,11 +39,11 @@ Murphy & Koehler 2022(하루 500kcal 넘는 적자는 제지방 증가 방해), 
 - 마크다운 기호(#, **)는 쓰지 말고 줄바꿈과 '•'만.`;
 
 /** 식단 탭: 목표(벌크·린매스업·유지·리컴프·감량) → 하루 목표치(추천 / 직접 수정 / AI 추천) → 질문 → 날짜별 식단 기록 */
-export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach: () => void }) {
+export function DietTab({ goProfile, goCoach, initialDay }: { /** 기록 탭에서 지난 날짜의 칼로리를 눌러 온 경우 그날 */ initialDay?: number; goProfile: () => void; goCoach: () => void }) {
   const p = useDietPlan();
   const { s } = p;
-  const [day, setDay] = useSelectedDay();
-  const [showGoal, setShowGoal] = useState(false);
+  const [day, setDay] = useSelectedDay(initialDay);
+  const [view, setView] = useState<'stats' | 'goal' | 'coach' | null>(null);
   // AI 결과는 DB에 저장 → 화면을 나갔다 와도 유지. 작업은 뒤에서 계속
   const busy = useJobs('diet-rec').length ? 'rec' : '';
   const facts = useCoachFacts();
@@ -88,18 +88,26 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
         </span>
       </div>
       <MealCard day={day} />
-      <DietHistory target={p.target} selected={dateKey(day)} onPick={(t) => setDay(t)} />
+      {/* 매일 안 보는 것은 한 줄로 두고, 누르면 따로 열린다 */}
+      <div className="list mt">
+        <button className="list-item" onClick={() => setView('stats')}><span className="grow list-title">식단 통계</span><ChevronRight size={18} className="chev" /></button>
+        <button className="list-item" onClick={() => setView('goal')}><span className="grow list-title">목표 설정</span><span className="small muted tnum">{busy ? 'AI 계산 중…' : ai ? 'AI 추천이 있어요' : p.target.kcal ? `${p.target.kcal.toLocaleString()}kcal` : '정보를 넣어 주세요'}</span><ChevronRight size={18} className="chev" /></button>
+        <button className="list-item" onClick={() => setView('coach')}><span className="grow list-title">AI 코치</span><ChevronRight size={18} className="chev" /></button>
+      </div>
 
-      {/* ── 목표 (접기/펼치기) ── */}
-      <button className="card goal-sum" onClick={() => setShowGoal((v) => !v)} aria-expanded={showGoal}>
-        <span className="grow" style={{ textAlign: 'left' }}>
-          <span className="stat-label">내 목표 · {PHASE_INFO[s.phase].ko}{isCustom ? ' · 직접 정함' : ''}</span>
-          <span className="goal-sum-nums">{p.target.kcal != null ? <><b>{p.target.kcal.toLocaleString()}</b>kcal · 단백질 <b>{p.target.protein}</b>g</> : '프로필 정보를 넣으면 계산돼요'}</span>
-        </span>
-        <span className="small accent bold">{showGoal ? '접기' : '목표 바꾸기'}</span>
-      </button>
-      {showGoal && (
-        <>
+      {view === 'stats' && <Sheet title="식단 통계" full onClose={() => setView(null)}><DietHistory target={p.target} selected={dateKey(day)} onPick={(t) => setDay(t)} /></Sheet>}
+      {view === 'coach' && (
+        <Sheet title="AI 코치" onClose={() => setView(null)} footer={<button className="btn primary block" onClick={goCoach}>대화 열기</button>}>
+          <p className="small muted" style={{ margin: '0 4px 12px' }}>운동·식단·체중을 함께 보고 답해요</p>
+          <div className="list">
+            {['왜 이 칼로리야?', '단백질 더 먹어야 해?', '체중이 안 늘면 어떻게 해?', '오늘 뭐 더 먹을까?'].map((q) => (
+              <button key={q} className="list-item" onClick={() => { sendChat(q, facts, (m) => toast(m, 3500)); goCoach(); }}><span className="grow list-title">{q}</span><ChevronRight size={18} className="chev" /></button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {view === 'goal' && (
+        <Sheet title="목표 설정" full onClose={() => setView(null)}>
       {/* ── 목표 ── */}
       <section className="card">
         <div className="field-label" style={{ marginBottom: 8 }}>지금 목표</div>
@@ -165,12 +173,8 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
         <p className="tiny muted mt">{p.measured ? '기초대사량은 인바디 값' : '기초대사량 Mifflin-St Jeor (프로필에 인바디를 넣으면 그 값을 써요)'} · 활동 배수는 한국·일본 실측 연구 범위 안에서 정한 값 (Han 2023, 일본 섭취기준 2020)이라 사람마다 다를 수 있어요 · 단백질 Morton 2018, Jäger 2017 · 지방 25% (Helms 2014). 의학적 조언이 아니에요.</p>
       </section>
 
-        </>
-      )}
-
-
       {/* ── AI ── */}
-      <div className="section-label">AI</div>
+      <div className="section-label">AI 추천</div>
       <section className="card">
         <p className="small muted" style={{ marginBottom: 10 }}>체중 변화와 식단 기록을 보고 하루 목표치를 추천해요</p>
         <button className="btn soft block" disabled={!!busy} onClick={recommend}>{busy === 'rec' ? <><Loader2 size={18} className="spin" />계산 중…</> : 'AI에게 목표치 추천받기'}</button>
@@ -182,19 +186,8 @@ export function DietTab({ goProfile, goCoach }: { goProfile: () => void; goCoach
           </div>
         )}
       </section>
-      {/* AI 코치 대화는 분석 탭의 대화 화면에서 이어간다(같은 대화) */}
-      <section className="card" style={{ padding: 0 }}>
-        <button className="list-item" style={{ width: '100%', padding: '14px 16px' }} onClick={goCoach}>
-          <span className="grow" style={{ textAlign: 'left' }}><span className="bold">AI 코치에게 물어보기</span><br /><span className="tiny muted">운동·식단·체중을 함께 보고 답해요</span></span>
-          <ChevronRight size={18} className="muted" />
-        </button>
-        <div className="chat-quick" style={{ padding: '0 16px 14px', flexWrap: 'wrap' }}>
-          {['왜 이 칼로리야?', '단백질 더 먹어야 해?', '체중이 안 늘면 어떻게 해?', '오늘 뭐 더 먹을까?'].map((q) => (
-            <button key={q} className="chip" onClick={() => { sendChat(q, facts, (m) => toast(m, 3500)); goCoach(); }}>{q}</button>
-          ))}
-        </div>
-      </section>
-
+        </Sheet>
+      )}
     </>
   );
 }

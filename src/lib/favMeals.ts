@@ -37,8 +37,15 @@ export function addFav(f: Pick<Meal, 'title' | 'items' | 'thumb'>) {
 }
 export const removeFav = (id: string) => change((all) => all.filter((x) => x.id !== id));
 
-/** 그날 식단에 바로 기록(AI 안 거침) */
+/** 그날 식단에 바로 기록(AI 안 거침). 되돌리는 함수를 돌려준다 */
 export async function logFav(f: FavMeal, date: string) {
-  await db.meals.add({ date, time: Date.now(), title: f.title, items: copy(f.items), thumb: f.thumb });
-  await change((all) => all.map((x) => (x.id === f.id ? { ...x, used: x.used + 1 } : x)));
+  const id = await db.transaction('rw', db.meals, db.kv, async () => {
+    const n = await db.meals.add({ date, time: Date.now(), title: f.title, items: copy(f.items), thumb: f.thumb });
+    await change((all) => all.map((x) => (x.id === f.id ? { ...x, used: x.used + 1 } : x)));
+    return n;
+  });
+  return () => db.transaction('rw', db.meals, db.kv, async () => {
+    await db.meals.delete(id);
+    await change((all) => all.map((x) => (x.id === f.id ? { ...x, used: Math.max(0, x.used - 1) } : x)));
+  });
 }

@@ -221,25 +221,10 @@ button.list-item:active { background: var(--surface-2); }
 .ex-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 12px 6px 16px; }
 .ex-name { font-size: 16.5px; font-weight: 750; letter-spacing: -0.025em; text-align: left; }
 .ex-meta { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
-.target { margin: 6px 14px 6px; padding: 14px 16px; border-radius: var(--radius); background: var(--hero-bg); border: 1px solid var(--hero-line); color: var(--hero-text); font-size: 13px; line-height: 1.45; }
-.target-label { font-size: 12px; color: var(--hero-muted); }
-.target-num { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.target-num small { font-size: 15px; font-weight: 550; margin: 0 2px; }
-.target-up { font-size: 12px; color: var(--lift); margin-top: 2px; }
-.target-num.cardio { font-size: 21px; letter-spacing: -.02em; }
-.target-note { font-size: 12px; color: var(--hero-muted); margin-top: 4px; }
-.set-grid { display: grid; grid-template-columns: 26px 1fr 1fr 58px; column-gap: 12px; row-gap: 2px; align-items: center; padding: 4px 16px 0 16px; }
 .plan-grid { display: grid; grid-template-columns: 30px 1fr 1fr 32px; gap: 6px; align-items: center; }
 .plan-grid.no-w { grid-template-columns: 30px 1fr 32px; }
 .plan-grid .cell { height: 40px; font-size: 16px; }
-.bar-chip svg { vertical-align: -2px; margin-left: 2px; }
-.bar-chip { display: inline-block; text-align: left; line-height: 1.45; margin-top: 8px; padding: 3px 9px; border-radius: 8px; background: color-mix(in srgb, var(--hero-text) 10%, transparent); font-size: 12px; color: var(--hero-muted); }
-.bar-chip b { color: var(--hero-text); }
-.set-grid.no-w { grid-template-columns: 26px 1fr 58px; }
-.set-grid.with-drop { grid-template-columns: 24px 1fr 1fr 48px 28px; column-gap: 10px; }
-/* 드롭세트: 세트 줄 끝 ↘ 버튼, 그 세트 밑에 들여쓴 드롭 줄 */
-.drop-btn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; color: var(--muted); background: none; }
-.drop-btn.on { background: var(--surface-3); color: var(--text); font-weight: 700; }
+/* 드롭세트: 그 세트 밑에 들여쓴 드롭 줄 */
 .drop-rows { grid-column: 1 / -1; margin: 0 0 6px 10px; padding-left: 10px; border-left: 2px solid var(--line-strong); }
 .drop-row { display: grid; grid-template-columns: 30px 1fr 1fr 28px; column-gap: 10px; align-items: center; }
 .drop-label { font-size: 11px; font-weight: 600; color: var(--muted); }
@@ -260,7 +245,6 @@ button.list-item:active { background: var(--surface-2); }
 .cell.filled { background: var(--surface-2); }
 select.cell { font-size: 16px; }
 .set-e1rm { font-size: 14px; font-weight: 600; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.set-e1rm.pr { color: var(--text); font-weight: 700; }
 .pr-badge { display: inline-block; background: var(--text); color: var(--bg); font-size: 10px; font-weight: 750; border-radius: 4px; padding: 1px 4px; margin-left: 3px; vertical-align: 2px; }
 .ex-foot { display: flex; gap: 8px; padding: 10px 12px 14px; }
 
@@ -427,10 +411,7 @@ select.cell { font-size: 16px; }
 .diet-hint { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); margin-top: 8px; }
 .diet-ai { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
 .diet-ai-nums { font-size: 14px; margin-bottom: 8px; }
-.goal-sum { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
-.goal-sum .stat-label { display: block; }
-.goal-sum-nums { display: block; font-size: 15px; margin-top: 2px; }
-.meal-add { display: flex; gap: 8px; margin: 14px 0 4px; }
+.meal-add { display: flex; gap: 8px; margin: 14px 0 12px; }
 .jobs-pill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 30; display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 13px; font-weight: 700; box-shadow: var(--shadow-lg); white-space: nowrap; }
 .ss-box { border: 2px solid var(--accent); border-radius: calc(var(--radius) + 4px); padding: 10px 8px 2px; margin-bottom: 12px; background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
 .ss-box-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px; font-size: 14px; font-weight: 750; color: var(--accent); }
@@ -474,7 +455,6 @@ select.cell { font-size: 16px; }
 .fav-btn { margin-top: 14px; }
 .meal-list { padding: 0 16px; }
 .meal-list .meal-row:first-child { border-top: none; }
-.meal-ph.dashed { background: none; border: 1.5px dashed var(--line-strong); }
 .utabs { display: flex; border-bottom: 1px solid var(--line-strong); margin: 6px 0 16px; }
 .utabs button { flex: 1; text-align: center; padding: 10px 0 11px; font-size: 15px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .utabs button.on { color: var(--text); font-weight: 750; border-bottom-color: var(--text); }
@@ -565,3 +545,37 @@ body.on-coach .jobs-pill.only-coach { display: none; }
 .find-orb.listening, .find-orb.thinking { background: var(--accent); color: var(--accent-text); }
 .find-orb.thinking { animation: orb 1s infinite alternate ease-in-out; }
 @keyframes orb { from { opacity: 1; } to { opacity: .55; } }
+
+/* ───────── 기록 편집(간단하게): 목표·지난번 한 줄, 누르기 큰 칸 ───────── */
+.goal-strip { display: flex; align-items: center; gap: 12px; width: calc(100% - 28px); margin: 6px 14px 4px; min-height: 48px; padding: 6px 10px 6px 14px; border-radius: 12px; background: var(--surface-2); text-align: left; }
+.goal-half { flex: 1 1 0; min-width: 0; }
+.goal-half + .goal-half { border-left: 1px solid var(--line-strong); padding-left: 12px; }
+.goal-half small { display: block; font-size: 11.5px; color: var(--text-2); font-weight: 600; }
+.goal-half b { display: block; font-size: 15px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal-chev { flex: none; color: var(--muted); transition: transform .2s; }
+.goal-strip.open .goal-chev { transform: rotate(180deg); }
+.goal-more { margin: 0 14px 8px; padding: 4px 14px 6px; font-size: 13.5px; }
+.goal-more p { margin: 6px 0; color: var(--text-2); line-height: 1.5; }
+.goal-line { display: flex; justify-content: space-between; gap: 14px; width: 100%; padding: 8px 0; text-align: left; }
+.goal-line + .goal-line { border-top: 1px solid var(--line); }
+.goal-line span { flex: none; color: var(--text-2); }
+.goal-line b { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; word-break: keep-all; }
+.goal-line svg { vertical-align: -2px; }
+.goal-more .btn { margin: 6px 0; }
+.set-grid { display: grid; align-items: center; grid-template-columns: 40px 1fr 1fr; column-gap: 8px; row-gap: 6px; padding: 2px 14px 0; }
+.set-grid.no-w { grid-template-columns: 40px 1fr; }
+.set-grid .cell { height: 48px; border: 1.5px solid transparent; border-radius: 12px; background: var(--surface-2); text-align: center; font-size: 19px; font-weight: 700; }
+.set-grid .cell.filled { background: var(--surface-2); }
+.set-grid .cell:focus { border: 1.5px solid var(--accent); background: var(--surface); }
+.set-grid .set-h { text-align: center; }
+.set-grid .drop-row .cell { height: 40px; }
+.set-pill { width: 40px; height: 34px; border-radius: 10px; background: var(--surface-3); color: var(--text-2); font-size: 14px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 1px; }
+.set-pill svg { color: var(--muted); }
+.set-pill.warm { background: var(--warning-soft); color: var(--warning); }
+.cell-wrap { position: relative; display: block; }
+.cell-wrap .pr-badge { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); margin: 0; pointer-events: none; }
+.menu-row svg { flex: none; color: var(--text-2); }
+.menu-row.danger, .menu-row.danger svg { color: var(--danger); }
+.toast.above { bottom: calc(146px + env(safe-area-inset-bottom)); }
+.toast-act { margin-left: 12px; font-weight: 750; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
+.meal-add .btn { padding: 0 6px; font-size: 14.5px; }

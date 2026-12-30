@@ -7,13 +7,12 @@ import { filledDrops, setText } from '../lib/drops';
 import { workingSets } from '../lib/progression';
 import { useDailyTargets } from '../lib/targets';
 import { useExerciseMap } from '../lib/exercises';
-import { inRange, muscleSets, weekStart } from '../lib/feedback';
+import { inRange, weekStart } from '../lib/feedback';
 import { recordsOf, type RecordLine } from '../lib/records';
 import { fmtDist, fmtPace, fmtTime, paceOf, runRecords, runText, sumRuns, useRuns, type Run } from '../lib/runs';
 import { dateKey, dayStartOf, draftLog, sessionStats } from '../lib/session';
 import { useSelectedDay } from '../lib/today';
 import type { Session } from '../types';
-import { VolumeBars } from './AnalysisView';
 import { LogEditor } from './LogEditor';
 import { RunSheet } from './RunSheet';
 import { fmtDate, Sheet, toast } from './ui';
@@ -21,7 +20,7 @@ import { fmtDate, Sheet, toast } from './ui';
 const DAY = 86400000;
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
 
-export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | null; onOpened: () => void; goAnalysis?: (v?: 'week' | 'next') => void; goDiet: () => void }) {
+export function LogTab({ openDraft, onOpened, goAnalysis, goDiet }: { openDraft: Session | null; onOpened: () => void; goAnalysis: (v?: 'week' | 'next') => void; goDiet: (day: number) => void }) {
   const map = useExerciseMap();
   const sessions = useLiveQuery(() => db.sessions.orderBy('startedAt').toArray(), [], []);
   const routines = useLiveQuery(() => db.routines.orderBy('order').toArray(), [], []);
@@ -49,10 +48,9 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
 
   const ws = weekStart();
   const thisWeek = inRange(sessions, ws, ws + 7 * DAY);
-  const weekly = useMemo(() => muscleSets(thisWeek, map), [thisWeek, map]);
-  // 지난주 같은 요일까지와 비교 (기록은 그날 정오로 저장되므로 하루 단위로 자른다)
-  const lastWeek = useMemo(() => muscleSets(inRange(sessions, ws - 7 * DAY, today - 6 * DAY), map), [sessions, ws, today, map]);
   const settings = useSettings();
+
+  const weekSets = thisWeek.reduce((a, x) => a + sessionStats(x, map, settings.smithBarKg).sets, 0);
 
   const start = (routineId: number | null) => {
     const r = routineId == null ? null : routines.find((x) => x.id === routineId) ?? null;
@@ -79,7 +77,7 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
     <>
       <div className="top-bar" style={{ alignItems: 'flex-end' }}>
         <div>
-          <div className="small muted">{fmtDate(today, { month: 'long', day: 'numeric', weekday: 'long' })}</div>
+          <div className="small muted">{sel === today ? fmtDate(today, { month: 'long', day: 'numeric', weekday: 'long' }) : `${sel === today - DAY ? '어제 · ' : ''}${fmtDate(sel, { weekday: 'long' })}`}</div>
           <div className="large-title" style={{ marginTop: 0 }}>{sel === today ? '오늘' : fmtDate(sel, { month: 'long', day: 'numeric' })}</div>
         </div>
         <button className={`icon-btn ${monthView ? 'accent' : ''}`} onClick={() => setMonthView((v) => !v)} aria-label={monthView ? '주간 보기' : '월간 달력'}>
@@ -100,14 +98,14 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
             <div><div className="hero-big">{fmtTime(runSum.sec)}</div><div className="hero-label">시간</div></div>
             <div><div className="hero-big">{fmtPace(runSum.pace!)}</div><div className="hero-label">페이스</div></div>
           </div>
-          <button className="hero-row" onClick={goDiet}><span>먹은 칼로리 <b>{kcal.toLocaleString()}kcal</b>{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</span></button>
+          <button className="hero-row" onClick={() => goDiet(sel)}><span>먹은 칼로리 <b>{kcal.toLocaleString()}kcal</b>{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</span></button>
         </div>
       ) : <div className="hero">
         <div className="hero-label">{daySessions.length ? [...new Set(daySessions.map((x) => x.routineName))].join(' · ') : '운동 기록 없음'}</div>
         <div className="hero-stats">
           <div><div className="hero-big">{dayStats.sets}</div><div className="hero-label">세트</div></div>
           <div><div className="hero-big">{volU >= 1000 ? (volU / 1000).toFixed(1) : Math.round(volU)}<small>{volU >= 1000 ? (settings.unit === 'kg' ? 't' : 'k lb') : settings.unit}</small></div><div className="hero-label">볼륨</div></div>
-          <button style={{ textAlign: 'left' }} onClick={goDiet}><div className="hero-big">{kcal.toLocaleString()}<small>kcal</small></div><div className="hero-label">먹은 칼로리{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</div></button>
+          <button style={{ textAlign: 'left' }} onClick={() => goDiet(sel)}><div className="hero-big">{kcal.toLocaleString()}<small>kcal</small></div><div className="hero-label">먹은 칼로리{target.kcal ? ` / ${target.kcal.toLocaleString()}` : ''}</div></button>
         </div>
         {dayRuns.length > 0 && <div className="hero-row"><span>러닝 <b>{fmtDist(runSum.km)}km</b></span><span>시간 <b>{fmtTime(runSum.sec)}</b></span><span>페이스 <b>{fmtPace(runSum.pace!)}</b></span></div>}
       </div>}
@@ -149,20 +147,17 @@ export function LogTab({ openDraft, onOpened, goDiet }: { openDraft: Session | n
         </div>
       )}
       <div className="log-add">
-        <button className="btn primary lg" disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록'}</button>
+        <button className={`btn lg ${daySessions.length || dayRuns.length ? 'soft' : 'primary'}`} disabled={sel > today} onClick={() => setChoosing(true)}><Plus size={20} />{daySessions.length ? '기록 추가' : '운동 기록'}</button>
         <button className="btn soft lg" disabled={sel > today} onClick={() => setRunEdit('new')}><Footprints size={19} />러닝 추가</button>
       </div>
 
       <div className="list mt">
         <BodyweightRow day={sel} />
+        <button className="list-item" onClick={() => goAnalysis('week')}>
+          <span className="grow list-title">이번 주 운동 분석</span>
+          <span className="small muted tnum">{weekSets ? `${weekSets}세트` : ''}</span><ChevronRight size={18} className="chev" />
+        </button>
       </div>
-
-      {thisWeek.length > 0 && (
-        <>
-          <div className="section-label">이번 주 근육별 세트</div>
-          <section className="card"><VolumeBars weekly={weekly} prev={lastWeek} prevLabel="지난주 같은 시점" /></section>
-        </>
-      )}
 
       {choosing && (
         <Sheet title={`${fmtDate(sel)} 기록`} onClose={() => setChoosing(false)}>
@@ -279,7 +274,7 @@ function BodyweightRow({ day }: { day: number }) {
     <div className="list-item">
         <div className="grow">
           <div className="list-title">{label}</div>
-          <div className="list-sub">{saved && !dirty ? <span className="success">✓ 저장됨</span> : row && !dirty ? '저장된 기록이에요' : hint ?? '기록하면 칼로리·증량 속도·프로필에 반영돼요'}</div>
+          {(hint || !row || (saved && !dirty)) && <div className="list-sub">{saved && !dirty ? <span className="success">✓ 저장됨</span> : hint ?? '기록하면 칼로리·증량 속도에 반영돼요'}</div>}
         </div>
         <input className="cell" style={{ width: 80 }} inputMode="decimal" placeholder={latest ? String(latest.kg) : 'kg'} value={v}
           onChange={(e) => { setV(e.target.value); setSaved(false); }}
