@@ -163,6 +163,7 @@ button.list-item:active { background: var(--surface-2); }
 .input:focus, .select:focus { border-color: var(--accent); background: var(--surface); }
 .select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238b93a1' stroke-width='2'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 38px; }
 .search { position: relative; }
+.sheet-body .search { position: sticky; top: -6px; z-index: 5; padding: 6px 0; margin: -6px 0; background: var(--bg); }
 .search svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
 .search .input { padding-left: 42px; }
 .title-input { flex: 1; min-width: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.035em; border: 0; background: transparent; padding: 4px 0; outline: none; border-bottom: 2px solid transparent; }
@@ -530,7 +531,8 @@ body.on-coach .jobs-pill.only-coach { display: none; }
 @keyframes newrec-pop { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); } to { transform: scale(1); opacity: 1; } }
 
 /* 운동 찾기(채팅·음성) */
-.sheet-backdrop.kb .sheet { height: 100%; max-height: 100%; border-radius: 0; animation: none; }
+.sheet-backdrop.kb { animation: none; }
+.sheet-backdrop.kb .sheet { height: 100%; max-height: 100%; border-radius: 0; animation: none; padding-top: env(safe-area-inset-top); }
 .sheet-backdrop.kb .sheet-foot { padding-bottom: 10px; }
 .find-body { padding-top: 6px; }
 .find-body .bubble.ai { padding-bottom: 0; }

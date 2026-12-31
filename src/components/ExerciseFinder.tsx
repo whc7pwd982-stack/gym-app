@@ -2,6 +2,7 @@ import { ArrowUp, Check, Info, Mic, Plus, Undo2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useSettings } from '../db';
 import { useExerciseMap, useExercises } from '../lib/exercises';
+import { useKeyboardView } from '../lib/keyboardView';
 import { askFinder, isYes, itemText, type FindMsg } from '../lib/finder';
 import { makeItem } from '../lib/routines';
 import { canVoice, openVoice, type Voice } from '../lib/voice';
@@ -150,21 +151,18 @@ export function ExerciseFinder({ where, inRoutine, onAdd, onUndo, onClose, first
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 새 말이 나오면 맨 아래로
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy, voice]);
-
   // 키보드가 열리면 화면을 '보이는 영역'에 맞춘다(입력창이 키보드 바로 위에 오게)
   const ta = useRef<HTMLTextAreaElement>(null);
-  const [kb, setKb] = useState<{ top: number; height: number } | null>(null);
+  const kb = useKeyboardView(ta, voice === 'off');
+  // 새 말이 나오면 맨 아래로. 답이 길면 내가 쓴 말이 위로 사라지지 않는 데까지만
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const sync = () => setKb(document.activeElement === ta.current && window.innerHeight - vv.height > 100 ? { top: vv.offsetTop, height: vv.height } : null);
-    vv.addEventListener('resize', sync); vv.addEventListener('scroll', sync);
-    return () => { vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); };
-  }, []);
-  useEffect(() => { if (kb) end.current?.scrollIntoView({ block: 'end' }); }, [kb]);
+    const box = list.current?.parentElement;
+    if (!box) return;
+    const mine = [...box.querySelectorAll<HTMLElement>('.bubble.me')].pop();
+    const max = box.scrollHeight - box.clientHeight;
+    box.scrollTop = mine ? Math.min(max, box.scrollTop + mine.getBoundingClientRect().top - box.getBoundingClientRect().top - 8) : max;
+  }, [msgs, busy, voice, kb?.height]);
   useEffect(() => { const el = ta.current; if (el) { el.style.height = '22px'; el.style.height = `${Math.min(el.scrollHeight, 96)}px`; } }, [q, voice]);
 
   const card = (m: FindMsg) => {
@@ -196,7 +194,7 @@ export function ExerciseFinder({ where, inRoutine, onAdd, onUndo, onClose, first
     <Sheet title="운동 찾기" onClose={onClose} full viewport={kb}
       footer={voice === 'off' ? (
         <form className="chat-input find-input" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-          <textarea ref={ta} rows={1} value={q} placeholder="동작을 설명해 보세요" aria-label="동작 설명" onChange={(e) => setQ(e.target.value)} onBlur={() => setKb(null)}
+          <textarea ref={ta} rows={1} value={q} placeholder="동작을 설명해 보세요" aria-label="동작 설명" onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(q); } }} />
           {q.trim() || !canVoice()
             ? <button type="submit" className="chat-send" disabled={busy || !q.trim()} aria-label="보내기" onMouseDown={(e) => e.preventDefault()}><ArrowUp size={18} /></button>
@@ -211,7 +209,7 @@ export function ExerciseFinder({ where, inRoutine, onAdd, onUndo, onClose, first
           <button className="btn sm" onClick={() => stopVoice()}><X size={16} />음성 끄기</button>
         </div>
       )}>
-      <div className="chat-body find-body">
+      <div className="chat-body find-body" ref={list}>
         <div className="bubble ai">{HELLO}</div>
         {!msgs.length && voice === 'off' && <div className="find-examples">{EXAMPLES.map((x) => <button key={x} className="chip" onClick={() => send(x)}>{x}</button>)}</div>}
         {msgs.map((m) => (
@@ -235,7 +233,6 @@ export function ExerciseFinder({ where, inRoutine, onAdd, onUndo, onClose, first
           </div>
         ))}
         {busy && <div className="bubble typing"><span /><span /><span /></div>}
-        <div ref={end} />
       </div>
       {info && <ExerciseInfo e={info} onClose={() => setInfo(null)} />}
       {making && <CustomExerciseForm initialName={making.name} onClose={() => setMaking(null)} onSaved={(e) => { now.current.map = new Map(now.current.map).set(e.id, e); propose(e, making.sets, '내 종목으로 만들었어요.'); }} />}

@@ -6,6 +6,7 @@ import { useCoachFacts } from '../lib/coach';
 import { TONES, toneOf, type CoachTone } from '../lib/coachPrompt';
 import { useJobs } from '../lib/jobs';
 import { useLiveT, useLiveText } from '../lib/live';
+import { useKeyboardView } from '../lib/keyboardView';
 import { Sheet, toast } from './ui';
 
 /**
@@ -34,35 +35,8 @@ export function CoachChat({ quick, onExit }: { quick: string[]; onExit?: () => v
 
   // 키보드가 열리면(아이폰) 화면 전체가 밀려 올라가지 않게, 대화 화면을 '보이는 영역'에 딱 맞춰 고정한다.
   // 입력창은 키보드 바로 위, 탭 바는 숨김. 닫히면 원래 배치로.
-  const [kb, setKb] = useState<{ top: number; height: number } | null>(null);
+  const kb = useKeyboardView(ta, true, () => window.scrollTo(0, document.documentElement.scrollHeight)); // 닫히면 최신 대화(맨 아래)로
   const body = useRef<HTMLDivElement>(null);
-  const touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-  useEffect(() => {
-    const vv = window.visualViewport;
-    const el = ta.current;
-    if (!vv || !el || !touch) return;
-    // 입력창을 누르는 순간부터 대화 화면 모드. 높이는 키보드가 올라오는 만큼 줄어든다
-    const sync = () => setKb(document.activeElement === el ? { top: vv.offsetTop, height: vv.height } : null);
-    // 키보드가 떠 있는 동안 뒤 페이지를 통째로 고정 → 아이폰이 문서를 끌어올리거나 스크롤끼리 싸우며 떨리는 일이 없다
-    const b = document.body.style;
-    const lock = () => { const y = window.scrollY; Object.assign(b, { position: 'fixed', top: `-${y}px`, left: '0', right: '0' }); };
-    const unlock = () => {
-      if (b.position !== 'fixed') return;
-      Object.assign(b, { position: '', top: '', left: '', right: '' });
-      // 닫히면 최신 대화(맨 아래)로
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    };
-    const onFocus = () => { lock(); sync(); };
-    const onBlur = () => { setKb(null); unlock(); };
-    // 탭할 때 기본 동작(스크롤하며 포커스) 대신 스크롤 없이 포커스
-    const onTouchEnd = (e: TouchEvent) => { if (document.activeElement !== el) { e.preventDefault(); el.focus({ preventScroll: true }); } };
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', sync);
-    el.addEventListener('focus', onFocus);
-    el.addEventListener('blur', onBlur);
-    el.addEventListener('touchend', onTouchEnd, { passive: false });
-    return () => { unlock(); vv.removeEventListener('resize', sync); vv.removeEventListener('scroll', sync); el.removeEventListener('focus', onFocus); el.removeEventListener('blur', onBlur); el.removeEventListener('touchend', onTouchEnd); };
-  }, [touch]);
   useEffect(() => {
     document.body.classList.toggle('kb-open', !!kb);
     return () => document.body.classList.remove('kb-open');

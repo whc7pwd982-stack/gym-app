@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { MUSCLES } from '../data/muscles';
 import { db } from '../db';
-import type { Exercise, MuscleCode, Session } from '../types';
+import type { Exercise, MuscleCode, Session, WUnit } from '../types';
 import { useExerciseMap } from './exercises';
 import { inRange, muscleSets, weekStart } from './feedback';
 import { activityFactor, PHASE_INFO } from './nutrition';
@@ -11,10 +11,13 @@ import { dateKey, dayStartOf } from './session';
 import { e1rmOf } from './strength';
 import { useDietPlan } from './targets';
 import { fmtW, unitFor } from './units';
-import { dropText, setText } from './drops';
+import { filledDrops, setText } from './drops';
 
 const DAY = 86400000;
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 드롭세트를 AI가 '지쳐서 무게가 떨어진 것'으로 읽지 않게 말로 적는다 */
+const dropNote = (x: Parameters<typeof filledDrops>[0], u: WUnit) => { const d = filledDrops(x); return d.length ? `(이어서 일부러 무게를 내린 드롭세트 ${d.map((y) => `${y.weight ? `${fmtW(y.weight, u)}×` : ''}${y.reps}`).join(' → ')})` : ''; };
 
 /** "오늘(12/19 토)", "어제(12/18 금)", "3일 전(12/16 수)" — AI가 날짜를 헷갈리지 않게 */
 export function relDay(t: number, now = Date.now()) {
@@ -74,9 +77,9 @@ function buildFacts({ runs, sessions, routines, meals, map, plan, settings: s, b
 
   // 최근 2주 운동 기록 (상대 날짜)
   const w2 = done.filter((x) => x.startedAt >= dayStartOf(now) - 13 * DAY);
-  push('최근 2주 운동 기록 (웨이트·기구 유산소)', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
+  push('최근 2주 운동 기록 (웨이트·기구 유산소. 무게×횟수, 쉼표마다 한 세트)', w2.map((x) => `${relDay(x.startedAt)} ${x.routineName}: ` + x.entries.map((en) => {
     const ex = map.get(en.exerciseId); const u = unitFor(ex, s);
-    const sets = workingSets(en).map((y) => setText(ex, y, u, fmtW) + dropText(y, u, fmtW)).join(', ');
+    const sets = workingSets(en).map((y) => setText(ex, y, u, fmtW) + dropNote(y, u)).join(', ');
     return sets ? `${ex?.name ?? en.exerciseId}(${sets})` : '';
   }).filter(Boolean).join(' / ')));
 
