@@ -586,3 +586,12 @@ body.on-coach .jobs-pill.only-coach { display: none; }
 .fit-row:active { background: var(--surface-2); }
 .draft-row { display: flex; align-items: center; margin-bottom: 12px; padding-right: 6px; }
 .draft-row .list-item { flex: 1; min-width: 0; }
+
+/* 종목 동작 영상: 영상 배경이 늘 어두워서 테마와 상관없이 같은 색 */
+.motion-clip { margin: 14px 0 0; border-radius: 20px; overflow: hidden; background: #0b1020; }
+.motion-clip video { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+.motion-clip figcaption { display: flex; gap: 12px; padding: 9px 14px 11px; font-size: 12px; color: #aab2c8; }
+.motion-clip figcaption span { display: inline-flex; align-items: center; gap: 5px; }
+.motion-clip i { width: 8px; height: 8px; border-radius: 50%; }
+.motion-clip i.p { background: #f0402a; }
+.motion-clip i.s { background: #e8935a; }

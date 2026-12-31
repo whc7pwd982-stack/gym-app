@@ -15,10 +15,11 @@ import { fmtU, fmtW, numU, unitFor } from '../lib/units';
 import type { Exercise, MuscleCode } from '../types';
 import { FeedbackList } from './Feedback';
 import { patternFor, PATTERNS } from './motion/patterns';
+import { MotionClip } from './motion/MotionClip';
 import { MuscleMap } from './motion/MuscleMap';
 import { fmtDate, Sheet, StretchBadge } from './ui';
 
-/** 종목 상세: 내 기록 → 자극 부위 → 자세 포인트 → 설명 */
+/** 종목 상세: 동작 영상 → 내 기록 → 자극 부위 → 자세 포인트 → 설명 */
 export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void }) {
   const settings = useSettings();
   const map = useExerciseMap();
@@ -56,6 +57,8 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
     <Sheet title={e.name} onClose={onClose} full>
       <p className="muted small">{e.en}{e.aliases.length ? ` · ${e.aliases.join(', ')}` : ''}</p>
       <div className="row wrap mt" style={{ gap: 6 }}><span className="chip">{CATEGORY_KO[e.category]}</span><span className="chip">{e.equipment}</span><StretchBadge e={e} /></div>
+
+      <MotionClip key={e.id} id={e.id} name={e.name} />
 
       {/* ── 내 기록 ── */}
       <div className="section-label">내 기록</div>
