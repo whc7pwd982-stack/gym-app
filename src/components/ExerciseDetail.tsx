@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Trophy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CUES } from '../data/cues';
 import { CATEGORY_KO, MUSCLES } from '../data/muscles';
 import { db, useSettings } from '../db';
 import { incrementFor, isPairedDumbbell, volumeFactor } from '../lib/equipment';
@@ -51,7 +52,7 @@ export function ExerciseInfo({ e, onClose }: { e: Exercise; onClose: () => void 
     ...(Object.entries(e.primary) as [MuscleCode, number][]).map(([m, w]) => [m, w, 'p'] as const),
     ...(Object.entries(e.secondary) as [MuscleCode, number][]).map(([m, w]) => [m, w, 's'] as const),
   ];
-  const cues = useMemo(() => { const p = patternFor(e); return p.exact ? (PATTERNS[p.id]?.cues ?? []) : []; }, [e]);
+  const cues = useMemo(() => { if (CUES[e.id]) return CUES[e.id]; const p = patternFor(e); return p.exact ? (PATTERNS[p.id]?.cues ?? []) : []; }, [e]);
 
   return (
     <Sheet title={e.name} onClose={onClose} full>
