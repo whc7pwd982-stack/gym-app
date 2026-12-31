@@ -5,7 +5,7 @@ import { db, patchSettings, useSettings } from '../db';
 import { useExerciseMap } from '../lib/exercises';
 import { isStalled, lastEntryFor, suggestNext, workingSets, type Suggestion } from '../lib/progression';
 import { BAR_OPTIONS, BAR_OPTIONS_LB, barLabel, barPrefFor, isPairedDumbbell, isSmith, platesPerSide, realWeight } from '../lib/equipment';
-import { diffWithRoutine, move, uid, writeBackWith } from '../lib/routines';
+import { diffWithRoutine, hasDiff, move, uid, writeBackWith, type RoutineDiff } from '../lib/routines';
 import { cleanGroups, groupItems, supersetInfo, ungroup, type SsInfo } from '../lib/superset';
 import { newRecords, type LiftRecord } from '../lib/records';
 import { emptySet, entryFor, isFilled, sessionStats } from '../lib/session';
@@ -92,8 +92,11 @@ export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Ses
     dropDraft(draftKey);
     onClose();
   };
-  const [choice, setChoice] = useState<{ changed: number; added: number } | null>(null);
+  const [choice, setChoice] = useState<RoutineDiff | null>(null);
   const [addNew, setAddNew] = useState(true);
+  const [removeMissing, setRemoveMissing] = useState(true);
+  // 저장해 둔 기록을 고치지 않고 열었을 때도 루틴과 다르면 루틴에 반영할 수 있게
+  const pending = useLiveQuery(async () => (!dirty && s.id != null ? hasDiff(await diffWithRoutine(s)) : false), [dirty, s], false);
   const commit = async (toRoutine: boolean) => {
     if (saving.current) return;
     saving.current = true;
@@ -105,7 +108,7 @@ export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Ses
     // 기록과 루틴은 같이 저장되거나 같이 안 된다(반만 저장된 뒤 다시 눌러 두 개가 되지 않게). 초안은 다 끝나야 지운다
     const id = await db.transaction('rw', db.sessions, db.routines, async () => {
       const n = await db.sessions.put(s);
-      if (toRoutine) await writeBackWith({ ...s, id: n }, { addNew });
+      if (toRoutine) await writeBackWith({ ...s, id: n }, { addNew, removeMissing });
       return n;
     });
     if (latest.current !== s) { // 저장하는 사이에 더 고쳤으면 닫지 않고 남겨 둔다
@@ -128,7 +131,7 @@ export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Ses
     // 루틴으로 만든 기록인데 루틴 값과 다르게 했으면, 루틴에도 반영할지 묻는다
     saving.current = true;
     const diff = await diffWithRoutine(s).catch(() => null).finally(() => { saving.current = false; });
-    if (diff && (diff.changed > 0 || diff.added > 0)) { setChoice({ changed: diff.changed, added: diff.added }); return; }
+    if (hasDiff(diff)) { setRemoveMissing(diff.latest); setChoice(diff); return; }
     await commit(false);
   };
   const close = () => {
@@ -139,11 +142,12 @@ export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Ses
   };
 
   const ssInfo = supersetInfo(s.entries);
+  const namesOf = (ids: string[]) => ids.map((i) => map.get(i)?.name ?? '삭제된 종목').join(', ');
   return (
     <Sheet full onClose={close}
       title={<span className="stack-sm" style={{ gap: 0 }}><span>{s.routineName}</span><span className="small muted" style={{ fontWeight: 600 }}>{fmtDate(s.startedAt)}{dirty ? ' · 저장 안 됨' : ''}</span></span>}
       right={<button className="icon-btn danger" onClick={remove} aria-label="기록 삭제"><Trash2 size={20} /></button>}
-      footer={<div className="row"><div className="grow small text-2"><b className="tnum">{fmtU(st.volume, settings.unit)}</b>{settings.unit}</div><button className="btn primary" style={{ minWidth: 150 }} disabled={!dirty} onClick={save}>{st.sets ? `${st.sets}세트 저장` : '저장'}</button></div>}>
+      footer={<div className="row"><div className="grow small text-2"><b className="tnum">{fmtU(st.volume, settings.unit)}</b>{settings.unit}</div><button className="btn primary" style={{ minWidth: 150 }} disabled={!dirty && !pending} onClick={save}>{pending ? '루틴에 반영' : st.sets ? `${st.sets}세트 저장` : '저장'}</button></div>}>
       {s.entries.length === 0 && <Empty title="종목을 추가해 보세요" sub="루틴에 없는 종목도 자유롭게 넣을 수 있어요" />}
       {ssPick && (
         <div className="ss-bar">
@@ -192,20 +196,34 @@ export function LogEditor({ initial, draft, onClose, onRecords }: { initial: Ses
       {choice && (
         <Sheet title="루틴에도 반영할까요?" onClose={() => setChoice(null)}>
           <p className="small text-2" style={{ marginBottom: 14 }}>
-            ‘{s.routineName}’ 루틴에 정해 둔 값과 다르게 했어요{choice.changed ? ` (바뀐 종목 ${choice.changed}개` : ' ('}{choice.added ? `${choice.changed ? ', ' : ''}새로 넣은 종목 ${choice.added}개` : ''}).
+            ‘{s.routineName}’ 루틴과 다르게 했어요: {[
+              choice.changed > 0 && `무게·횟수 ${choice.changed}개`,
+              choice.added.length > 0 && `새 종목 ${choice.added.length}개`,
+              choice.removed.length > 0 && `뺀 종목 ${choice.removed.length}개`,
+              choice.reordered && '순서',
+              choice.regrouped && '슈퍼세트',
+            ].filter(Boolean).join(', ')}
           </p>
           <div className="list">
-            <button className="list-item" onClick={() => commit(false)}>
-              <div className="grow"><div className="list-title">이번 기록만 저장</div><div className="list-sub">루틴은 그대로 두고 오늘 기록에만 남겨요</div></div>
-            </button>
+            {dirty && (
+              <button className="list-item" onClick={() => commit(false)}>
+                <div className="grow"><div className="list-title">이번 기록만 저장</div><div className="list-sub">루틴은 그대로 두고 오늘 기록에만 남겨요</div></div>
+              </button>
+            )}
             <button className="list-item" onClick={() => commit(true)}>
-              <div className="grow"><div className="list-title">루틴에도 반영</div><div className="list-sub">다음에 이 루틴을 불러오면 오늘 값으로 나와요</div></div>
+              <div className="grow"><div className="list-title">루틴도 이대로 바꾸기</div><div className="list-sub">다음에 이 루틴을 불러오면 이 기록대로 나와요</div></div>
             </button>
           </div>
-          {choice.added > 0 && (
+          {choice.added.length > 0 && (
             <label className="row small" style={{ gap: 8, padding: '4px 4px 0' }}>
-              <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} style={{ width: 18, height: 18, appearance: 'auto' }} />
-              루틴에도 반영할 때, 오늘 새로 넣은 종목 {choice.added}개도 루틴에 추가
+              <input type="checkbox" checked={addNew} onChange={(e) => setAddNew(e.target.checked)} style={{ width: 18, height: 18, flex: 'none', appearance: 'auto' }} />
+              <span>루틴에 넣기: {namesOf(choice.added)}</span>
+            </label>
+          )}
+          {choice.removed.length > 0 && (
+            <label className="row small" style={{ gap: 8, padding: '8px 4px 0' }}>
+              <input type="checkbox" checked={removeMissing} onChange={(e) => setRemoveMissing(e.target.checked)} style={{ width: 18, height: 18, flex: 'none', appearance: 'auto' }} />
+              <span>루틴에서 빼기: {namesOf(choice.removed)}</span>
             </label>
           )}
         </Sheet>

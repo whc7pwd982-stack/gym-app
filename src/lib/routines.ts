@@ -2,6 +2,7 @@ import { db } from '../db';
 import { CARDIO_EXTRAS, cardioExtras, cardioSets, cardioStart } from './cardio';
 import type { Exercise, Goal, PlanSet, Routine, RoutineItem, Session, SessionEntry } from '../types';
 import { defaultRest, isCompound } from './exercises';
+import { cleanGroups } from './superset';
 import type { Template } from '../data/templates';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -34,14 +35,6 @@ export function planOf(it: RoutineItem): PlanSet[] {
   return Array.from({ length: Math.max(1, it.sets) }, () => ({ weight: null, reps: null }));
 }
 
-/**
- * 기록을 저장하면 그 루틴의 같은 종목을 방금 기록한 값(워밍업 제외)으로 갱신해서
- * 다음에 루틴을 불러올 때 가장 최근 값이 채워지게 한다.
- */
-export async function writeBackToRoutine(s: Session) {
-  return writeBackWith(s, { addNew: false });
-}
-
 const planFrom = (en: SessionEntry): PlanSet[] => en.sets.filter((x) => x.done && !x.warmup).map((x) => {
   const drops = (x.drops ?? []).filter((d) => d.weight != null || d.reps != null);
   return { weight: x.weight, reps: x.reps, seconds: x.seconds, distance: x.distance, ...cardioExtras(x), ...(drops.length ? { drops: drops.map((d) => ({ ...d })) } : {}) };
@@ -59,41 +52,69 @@ function entriesFor(items: RoutineItem[], entries: SessionEntry[]) {
   });
 }
 
-/** 이 기록이 루틴에 정해 둔 값과 다른지(바뀐 종목 수, 루틴에 없던 새 종목 수) */
-export async function diffWithRoutine(s: Session) {
+export interface RoutineDiff {
+  /** 무게·횟수·세트 수가 바뀐 종목 수 */
+  changed: number;
+  /** 오늘 새로 넣은 종목 id */
+  added: string[];
+  /** 루틴에는 있는데 오늘 기록에서 뺀 종목 id */
+  removed: string[];
+  reordered: boolean;
+  regrouped: boolean;
+  /** 이 루틴의 가장 최근 기록인지. 옛 기록이면 그 뒤에 루틴에 넣은 종목을 뺀 것으로 잘못 볼 수 있다 */
+  latest: boolean;
+}
+export const hasDiff = (d: RoutineDiff | null | undefined): d is RoutineDiff => !!d && (d.changed > 0 || d.added.length > 0 || d.removed.length > 0 || d.reordered || d.regrouped);
+
+/** 루틴에도 있는 종목끼리의 묶음 모양. 묶음 id는 달라도 짝이 같으면 같은 묶음 */
+function groupShape(items: RoutineItem[], groupOf: (it: RoutineItem, i: number) => string | undefined, keep: (i: number) => boolean) {
+  const by = new Map<string, number[]>();
+  items.forEach((it, i) => { const g = keep(i) ? groupOf(it, i) : undefined; if (g) by.set(g, [...(by.get(g) ?? []), i]); });
+  return JSON.stringify([...by.values()].filter((x) => x.length > 1).sort((x, y) => x[0] - y[0]));
+}
+
+/** 이 기록이 루틴과 어떻게 다른지 */
+export async function diffWithRoutine(s: Session): Promise<RoutineDiff | null> {
   if (s.routineId == null) return null;
   const r = await db.routines.get(s.routineId);
   if (!r) return null;
-  let changed = 0;
   const pair = entriesFor(r.items, s.entries);
-  for (const [i, it] of r.items.entries()) {
-    const en = pair[i];
-    const p = en ? planFrom(en) : [];
-    if (p.length && !samePlan(p, planOf(it))) changed++;
-  }
-  const added = s.entries.filter((e) => !r.items.some((it) => it.exerciseId === e.exerciseId) && planFrom(e).length).length;
-  return { routine: r, changed, added };
+  const matched = new Set(pair);
+  const order = pair.flatMap((en) => (en ? [s.entries.indexOf(en)] : []));
+  const later = await db.sessions.where('startedAt').above(s.startedAt).filter((x) => x.routineId === s.routineId && x.id !== s.id).count();
+  return {
+    changed: r.items.filter((it, i) => { const p = pair[i] ? planFrom(pair[i]) : []; return p.length > 0 && !samePlan(p, planOf(it)); }).length,
+    added: s.entries.filter((e) => !matched.has(e) && planFrom(e).length).map((e) => e.exerciseId),
+    removed: r.items.filter((_, i) => !pair[i]).map((it) => it.exerciseId),
+    reordered: order.some((v, i) => i > 0 && v < order[i - 1]),
+    regrouped: groupShape(r.items, (it) => it.group, (i) => !!pair[i]) !== groupShape(r.items, (_, i) => pair[i]?.group, (i) => !!pair[i]),
+    latest: later === 0,
+  };
 }
 
-/** 루틴을 이 기록 값으로 갱신. addNew면 오늘 새로 넣은 종목도 루틴 끝에 추가 */
-export async function writeBackWith(s: Session, { addNew }: { addNew: boolean }) {
+/**
+ * 루틴을 이 기록대로 바꾼다: 순서, 슈퍼세트, 세트별 값(워밍업 제외). 값을 안 적은 종목은 자리만 옮기고 루틴 값은 그대로 둔다.
+ * addNew면 오늘 새로 넣은 종목도 넣고, removeMissing이면 오늘 뺀 종목은 루틴에서도 뺀다.
+ */
+export async function writeBackWith(s: Session, { addNew, removeMissing }: { addNew: boolean; removeMissing: boolean }) {
   if (s.routineId == null) return;
   const r = await db.routines.get(s.routineId);
   if (!r) return;
   const pair = entriesFor(r.items, s.entries);
-  const items: RoutineItem[] = r.items.map((it, i) => {
-    const en = pair[i];
-    const plan = en ? planFrom(en) : [];
-    return plan.length ? { ...it, plan, sets: plan.length } : it;
+  const items = s.entries.flatMap((en): RoutineItem[] => {
+    const plan = planFrom(en);
+    const i = pair.indexOf(en);
+    if (i >= 0) return [{ ...r.items[i], group: en.group, ...(plan.length ? { plan, sets: plan.length } : {}) }];
+    return addNew && plan.length ? [{ uid: uid(), exerciseId: en.exerciseId, sets: plan.length, plan, repMin: en.repMin, repMax: en.repMax, restSec: en.restSec, group: en.group }] : [];
   });
-  if (addNew) {
-    for (const en of s.entries) {
-      if (items.some((it) => it.exerciseId === en.exerciseId)) continue;
-      const plan = planFrom(en);
-      if (plan.length) items.push({ uid: uid(), exerciseId: en.exerciseId, sets: plan.length, plan, repMin: en.repMin, repMax: en.repMax, restSec: en.restSec });
-    }
-  }
-  await db.routines.update(r.id!, { items });
+  // 남겨 두는 종목은 루틴에서 바로 앞에 있던 종목 뒤에 끼운다
+  if (!removeMissing) r.items.forEach((it, i) => {
+    if (pair[i]) return;
+    let at = i ? items.findIndex((x) => x.uid === r.items[i - 1].uid) + 1 : 0;
+    while (at > 0 && at < items.length && items[at].group && items[at].group === items[at - 1].group && items[at].group !== it.group) at++; // 슈퍼세트 사이는 가르지 않게
+    items.splice(at, 0, it);
+  });
+  await db.routines.update(r.id!, { items: cleanGroups(items) });
 }
 
 export async function nextRoutineName() {
